@@ -1,0 +1,184 @@
+@import "tailwindcss";
+
+@theme {
+  --color-abyss: #010b14;
+  --color-deep: #031b2e;
+  --color-ocean: #0b4f6c;
+  --color-lagoon: #1fa2b8;
+  --color-shallow: #5fd4d6;
+  --color-foam: #e6f7f9;
+  --color-mist: #9fc3cc;
+  --color-sun: #ffd27a;
+  --color-coral: #ff7a6b;
+  --color-kelp: #5bd68a;
+
+  --font-sans: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+
+  --text-display: 56px;
+  --text-display--line-height: 64px;
+  --text-title: 22px;
+  --text-title--line-height: 30px;
+  --text-body: 15px;
+  --text-body--line-height: 22px;
+  --text-caption: 12px;
+  --text-caption--line-height: 16px;
+  --text-tag: 13px;
+  --text-tag--line-height: 16px;
+
+  --ease-sea: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: var(--color-abyss);
+  color: var(--color-foam);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  overscroll-behavior: none;
+  touch-action: none;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.glass {
+  background: rgba(3, 27, 46, 0.55);
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  border: 1px solid rgba(230, 247, 249, 0.12);
+  border-radius: 16px;
+  box-shadow: 0 8px 32px rgba(1, 11, 20, 0.35);
+}
+
+/* 그래픽 "낮음" 프리셋: blur 끄고 불투명도 올림 */
+.glass-lite .glass {
+  background: rgba(3, 27, 46, 0.82);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.safe-pad {
+  --edge: 20px;
+  padding: calc(var(--edge) + env(safe-area-inset-top)) calc(var(--edge) + env(safe-area-inset-right))
+    calc(var(--edge) + env(safe-area-inset-bottom)) calc(var(--edge) + env(safe-area-inset-left));
+}
+@media (max-width: 899px) {
+  .safe-pad {
+    --edge: 12px;
+  }
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.anim-rise {
+  animation: rise-in 800ms var(--ease-sea) both;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.anim-fade {
+  animation: fade-in 320ms var(--ease-sea) both;
+}
+
+@keyframes pulse-dot {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+.anim-pulse {
+  animation: pulse-dot 1.2s ease-in-out infinite;
+}
+
+@keyframes shimmer {
+  from {
+    background-position: -200% 0;
+  }
+  to {
+    background-position: 200% 0;
+  }
+}
+.anim-shimmer {
+  background-image: linear-gradient(90deg, transparent 0%, rgba(230, 247, 249, 0.35) 50%, transparent 100%);
+  background-size: 200% 100%;
+  animation: shimmer 2.4s linear infinite;
+}
+
+@keyframes ping-ring {
+  from {
+    transform: scale(1);
+    opacity: 0.8;
+  }
+  to {
+    transform: scale(3);
+    opacity: 0;
+  }
+}
+.anim-ping {
+  animation: ping-ring 1.6s var(--ease-sea) infinite;
+}
+
+@keyframes emote-rise {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(0.8);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-40px) scale(1.2);
+  }
+}
+.anim-emote {
+  animation: emote-rise 1.2s var(--ease-sea) forwards;
+}
+
+.reduce-motion .anim-rise,
+.reduce-motion .anim-shimmer {
+  animation: fade-in 320ms linear both;
+}
+
+input[type="range"].sea-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(to right, var(--color-lagoon) var(--fill, 50%), var(--color-ocean) var(--fill, 50%));
+  outline: none;
+}
+input[type="range"].sea-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--color-foam);
+  cursor: pointer;
+}
+input[type="range"].sea-range::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border: none;
+  border-radius: 50%;
+  background: var(--color-foam);
+  cursor: pointer;
+}
