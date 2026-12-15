@@ -5,6 +5,12 @@ import { Player } from './player/Player';
 import { OceanSurface } from './ocean/OceanSurface';
 import { OceanHorizon } from './ocean/OceanHorizon';
 import { SkyDome } from './sky/SkyDome';
+import { UnderwaterFog } from './underwater/UnderwaterFog';
+import { GodRays } from './underwater/GodRays';
+import { Particles } from './underwater/Particles';
+import { Bubbles } from './underwater/Bubbles';
+import { Effects } from './Effects';
+import { QualityController } from './QualityController';
 import { Seabed } from './terrain/Seabed';
 import { FarTerrain } from './terrain/FarTerrain';
 
@@ -21,6 +27,12 @@ export function World() {
       <OceanHorizon />
       <Player />
       <CameraRig />
+      <UnderwaterFog />
+      <GodRays />
+      <Particles />
+      <Bubbles />
+      <QualityController />
+      <Effects />
     </>
   );
 }

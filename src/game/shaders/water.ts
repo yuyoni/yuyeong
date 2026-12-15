@@ -183,7 +183,7 @@ void main() {
     vec3 tir = uUwFogColor * 1.2;
     float ring = exp(-pow((angle - critical) * 18.0, 2.0)) * 0.6;
     col = mix(tir, skyIn, inWindow) + vec3(0.6, 0.9, 0.95) * ring * (0.3 + 0.7 * uSunIntensity);
-    float f = 1.0 - exp(-dist * uUwFogDensity);
+    float f = 1.0 - exp(-pow(dist * uUwFogDensity, 2.0));
     col = mix(col, uUwFogColor, clamp(f, 0.0, 1.0));
   }
 

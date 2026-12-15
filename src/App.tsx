@@ -6,8 +6,11 @@ import { input } from '@/src/input/state';
 import { isDebug } from '@/src/lib/debug';
 import { engine, loadStaticData, teleportOrigin } from '@/src/game/engine';
 import { player } from '@/src/game/player/playerState';
-import { requestCameraSnap } from '@/src/game/player/CameraRig';
+import { cameraState, requestCameraSnap } from '@/src/game/player/CameraRig';
+import { underwaterState } from '@/src/game/underwater/underwaterState';
 import { DEFAULT_SPAWN, useGame } from '@/src/store/game';
+import { useSettings } from '@/src/store/settings';
+import { useQuality } from '@/src/game/quality';
 import { ChatBox } from '@/src/ui/ChatBox';
 import { DebugOverlay } from '@/src/ui/DebugOverlay';
 import { Toasts } from '@/src/ui/Toasts';
@@ -29,7 +32,7 @@ export default function App() {
   useEffect(() => {
     if (debug) {
       // 디버그 전용 콘솔 핸들(자동 검증용)
-      (window as unknown as Record<string, unknown>).__yy = { player, engine, input, useGame };
+      (window as unknown as Record<string, unknown>).__yy = { player, engine, input, useGame, useSettings, useQuality, cameraState, underwaterState };
     }
   }, [debug]);
 

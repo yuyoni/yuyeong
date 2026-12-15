@@ -6,7 +6,6 @@ import { Stars } from '@react-three/drei';
 import {
   Color,
   type DirectionalLight,
-  FogExp2,
   type Group,
   type HemisphereLight,
   PMREMGenerator,
@@ -119,17 +118,9 @@ export function SkyDome() {
       shared.uSunIntensity.value = skyState.sunIntensity;
       shared.uNight.value = skyState.night;
 
-      // 수면 위 안개
-      if (shared.uUnderwater.value < 0.5) {
-        shared.uFogColor.value.copy(tmpB);
-        shared.uFogDensity.value = 0.00018;
-        const scene = state.scene;
-        if (scene.fog instanceof FogExp2) {
-          scene.fog.color.copy(tmpB);
-          scene.fog.density = 0.00018;
-        }
-        if (scene.background instanceof Color) scene.background.copy(tmpB);
-      }
+      // 수면 위 안개 값(수중 블렌드는 UnderwaterFog에서)
+      shared.uFogColor.value.copy(tmpB);
+      shared.uFogDensity.value = 0.00018;
 
       // 조명
       const sun = sunRef.current;
