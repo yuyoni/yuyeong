@@ -1,0 +1,43 @@
+import { create } from 'zustand';
+import { CHAT } from '@/src/lib/constants';
+
+export type NetStatus = 'connected' | 'searching' | 'offline';
+
+export interface ChatLine {
+  id: number;
+  name: string;
+  color: string;
+  text: string;
+  at: number;
+  self: boolean;
+}
+
+interface NetState {
+  status: NetStatus;
+  peerCount: number;
+  /** 시작 화면 "지금 바다에 약 N명" */
+  lobbyCount: number | null;
+  chat: ChatLine[];
+  lastChatAt: number;
+  setStatus: (s: NetStatus) => void;
+  setPeerCount: (n: number) => void;
+  setLobbyCount: (n: number | null) => void;
+  addChat: (l: Omit<ChatLine, 'id' | 'at'>) => void;
+}
+
+let seq = 1;
+
+export const useNet = create<NetState>()((set, get) => ({
+  status: 'offline',
+  peerCount: 0,
+  lobbyCount: null,
+  chat: [],
+  lastChatAt: 0,
+  setStatus: (status) => set({ status }),
+  setPeerCount: (peerCount) => set({ peerCount }),
+  setLobbyCount: (lobbyCount) => set({ lobbyCount }),
+  addChat: (l) => {
+    const at = Date.now();
+    set({ chat: [...get().chat, { ...l, id: seq++, at }].slice(-CHAT.logSize), lastChatAt: at });
+  },
+}));

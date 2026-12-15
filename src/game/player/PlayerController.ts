@@ -1,0 +1,266 @@
+/**
+ * 플레이어 이동 순수 로직(렌더 의존 없음, 단위 테스트 대상).
+ * 입력 → 목표 속도 → 관성 → 적분 → 충돌(수면/해저/육지/극지) → 지리 좌표.
+ */
+import { ACCEL, CRUISE, LAT_LIMIT, PLAYER, SPEED } from '@/src/lib/constants';
+import { damp } from '@/src/lib/math';
+import { type Geo, DEG, geoToLocal, localToGeo } from '@/src/world/geo';
+import { createSample, type WorldSample } from '@/src/world/WorldData';
+import type { ControlFrame } from '@/src/input/state';
+
+export interface WorldQuery {
+  sample(lon: number, lat: number, out: WorldSample): void;
+  coastGradient(lon: number, lat: number, out: { x: number; z: number }): void;
+}
+
+export type PlayerEvent =
+  | 'polar'
+  | 'land'
+  | 'cruiseOn'
+  | 'cruiseOff'
+  | 'cruiseSurfaceOnly'
+  | 'cruiseCoast'
+  | 'enterWater'
+  | 'exitWater'
+  | 'jump';
+
+/** 영법 상태(06 문서 a 필드와 같은 번호) */
+export const Stroke = { Tread: 0, Freestyle: 1, Dive: 2, Float: 3, Cruise: 4 } as const;
+export type Stroke = (typeof Stroke)[keyof typeof Stroke];
+
+/** 수면에 떠 있을 때 몸 중심 y = 파도 높이 + FLOAT_OFFSET */
+export const FLOAT_OFFSET = -0.25;
+const GRAVITY = 14;
+const JUMP_V = 6.5;
+
+export class PlayerController {
+  readonly pos = { x: 0, y: FLOAT_OFFSET, z: 0 };
+  readonly vel = { x: 0, y: 0, z: 0 };
+  readonly geo: Geo = { lon: 0, lat: 0 };
+  readonly sample: WorldSample = createSample();
+  cruising = false;
+  airborne = false;
+  /** 수면 아래 깊이(파도 기준, 양수=수중) */
+  depth = 0;
+  waveH = 0;
+  speed = 0;
+  stroke: Stroke = Stroke.Tread;
+  /** 진행 방향 yaw(아바타용) */
+  heading = 0;
+  speedMul = 1;
+  private wasUnder = false;
+  private readonly grad = { x: 0, z: 0 };
+  private readonly tmp = { x: 0, z: 0 };
+
+  constructor(
+    private readonly origin: () => Geo,
+    private readonly onEvent: (e: PlayerEvent) => void = () => {},
+  ) {}
+
+  /** 지리 좌표로 배치(로컬은 현재 origin 기준) */
+  placeAt(geo: Geo, y = FLOAT_OFFSET): void {
+    geoToLocal(geo, this.origin(), this.tmp);
+    this.pos.x = this.tmp.x;
+    this.pos.z = this.tmp.z;
+    this.pos.y = y;
+    this.vel.x = this.vel.y = this.vel.z = 0;
+    this.cruising = false;
+    this.airborne = false;
+    this.geo.lon = geo.lon;
+    this.geo.lat = geo.lat;
+  }
+
+  /** rebase: 로컬 좌표만 이동, 지리 좌표 불변 */
+  shift(dx: number, dz: number): void {
+    this.pos.x -= dx;
+    this.pos.z -= dz;
+  }
+
+  update(dt: number, c: ControlFrame, world: WorldQuery, waveHeightAt: (x: number, z: number) => number): void {
+    const p = this.pos;
+    const v = this.vel;
+    localToGeo(p.x, p.z, this.origin(), this.geo);
+    world.sample(this.geo.lon, this.geo.lat, this.sample);
+    this.waveH = waveHeightAt(p.x, p.z);
+    this.depth = this.waveH - p.y;
+    const surfaceY = this.waveH + FLOAT_OFFSET;
+    const atSurface = !this.airborne && p.y > surfaceY - 0.6;
+
+    // ── 물살 타기 토글 ──
+    if (c.cruiseToggle) {
+      if (this.cruising) {
+        this.cruising = false;
+        this.onEvent('cruiseOff');
+      } else if (this.depth >= CRUISE.maxDepth) {
+        this.onEvent('cruiseSurfaceOnly');
+      } else if (this.sample.coastUnits < CRUISE.coastStopUnits) {
+        this.onEvent('cruiseCoast');
+      } else {
+        this.cruising = true;
+        this.onEvent('cruiseOn');
+      }
+    }
+    if (this.cruising && c.forward < -0.5) {
+      this.cruising = false;
+      this.onEvent('cruiseOff');
+    }
+
+    // ── 목표 속도 ──
+    const sy = Math.sin(c.camYaw);
+    const cy = Math.cos(c.camYaw);
+    // 시선(카메라 → 플레이어) 방향. pitch>0이면 위에서 내려다봄
+    const cp = Math.cos(c.camPitch);
+    const sp = Math.sin(c.camPitch);
+    let tx = 0;
+    let ty = 0;
+    let tz = 0;
+    let hasInput = false;
+    const mul = this.speedMul;
+
+    if (this.cruising) {
+      const s = SPEED.cruise * mul;
+      tx = -sy * s + cy * c.strafe * SPEED.base * mul;
+      tz = -cy * s - sy * c.strafe * SPEED.base * mul;
+      ty = (surfaceY - p.y) * 3;
+      hasInput = true;
+    } else {
+      const fwd = c.forward;
+      const str = c.strafe;
+      const mag = Math.hypot(fwd, str);
+      if (mag > 0.01 || c.up !== 0) hasInput = true;
+      const base = (c.fast ? SPEED.fast : SPEED.base) * mul;
+      const nf = mag > 1 ? fwd / mag : fwd;
+      const ns = mag > 1 ? str / mag : str;
+      const fSpeed = nf * base * (nf < 0 ? SPEED.backFactor : 1);
+      const sSpeed = ns * base;
+      // 수중이거나 수면에서 아래를 크게 내려다보면 피치 포함 3D 이동
+      const use3d = !atSurface || (nf > 0 && sp > 0.55);
+      const hx = -sy;
+      const hz = -cy;
+      if (use3d) {
+        tx = hx * cp * fSpeed;
+        tz = hz * cp * fSpeed;
+        ty = -sp * fSpeed;
+      } else {
+        tx = hx * fSpeed;
+        tz = hz * fSpeed;
+      }
+      tx += cy * sSpeed;
+      tz += -sy * sSpeed;
+      ty += c.up * base * 0.8;
+      // 수면에서 Space는 점프(위 입력은 수면 위로 더 못 올라감)
+      if (atSurface && c.up > 0) ty = Math.min(ty, 0);
+    }
+
+    // ── 관성 ──
+    const k = hasInput ? ACCEL.k : ACCEL.stopK;
+    v.x = damp(v.x, tx, k, dt);
+    v.z = damp(v.z, tz, k, dt);
+    if (this.airborne) {
+      v.y -= GRAVITY * dt;
+    } else {
+      let tyFinal = ty;
+      // 부력: 수직 입력이 없고 얕으면 천천히 떠오른다
+      if (!this.cruising && Math.abs(ty) < 0.01 && this.depth < 2 && p.y < surfaceY - 0.05) tyFinal = SPEED.buoyancy;
+      v.y = damp(v.y, tyFinal, k, dt);
+    }
+
+    // ── 점프 ──
+    if (c.jump && atSurface && !this.cruising && !this.airborne) {
+      this.airborne = true;
+      v.y = JUMP_V;
+      this.onEvent('jump');
+    }
+
+    // ── 적분 ──
+    p.x += v.x * dt;
+    p.y += v.y * dt;
+    p.z += v.z * dt;
+
+    // ── 극지 ──
+    localToGeo(p.x, p.z, this.origin(), this.geo);
+    if (Math.abs(this.geo.lat) > LAT_LIMIT) {
+      const lim = Math.sign(this.geo.lat) * LAT_LIMIT;
+      p.z = -(lim - this.origin().lat) * DEG;
+      if ((lim > 0 && v.z < 0) || (lim < 0 && v.z > 0)) v.z = 0;
+      this.cruising = false;
+      this.onEvent('polar');
+      localToGeo(p.x, p.z, this.origin(), this.geo);
+    }
+
+    // ── 육지 충돌: SDF 기울기 방향으로 밀어내고 미끄러지기 ──
+    world.sample(this.geo.lon, this.geo.lat, this.sample);
+    if (this.sample.coastUnits < PLAYER.radius) {
+      world.coastGradient(this.geo.lon, this.geo.lat, this.grad);
+      const g = this.grad;
+      if (g.x !== 0 || g.z !== 0) {
+        const push = PLAYER.radius - this.sample.coastUnits;
+        p.x += g.x * push;
+        p.z += g.z * push;
+        const into = -(v.x * g.x + v.z * g.z);
+        if (into > 0) {
+          v.x += g.x * into;
+          v.z += g.z * into;
+        }
+      } else {
+        // 기울기 없음(완전 내륙): 이동 취소
+        p.x -= v.x * dt;
+        p.z -= v.z * dt;
+        v.x = 0;
+        v.z = 0;
+      }
+      if (this.cruising) this.cruising = false;
+      this.onEvent('land');
+      localToGeo(p.x, p.z, this.origin(), this.geo);
+      world.sample(this.geo.lon, this.geo.lat, this.sample);
+    }
+
+    // ── 물살 타기 자동 해제 ──
+    if (this.cruising && this.sample.coastUnits < CRUISE.coastStopUnits) {
+      this.cruising = false;
+      this.onEvent('cruiseCoast');
+    }
+
+    // ── 수면/해저 클램프 ──
+    this.waveH = waveHeightAt(p.x, p.z);
+    const sY = this.waveH + FLOAT_OFFSET;
+    if (this.airborne) {
+      if (p.y > this.waveH + PLAYER.jumpAboveSurface) {
+        p.y = this.waveH + PLAYER.jumpAboveSurface;
+        v.y = Math.min(v.y, 0);
+      }
+      if (v.y < 0 && p.y <= sY) {
+        this.airborne = false;
+        v.y *= 0.3;
+      }
+    } else {
+      if (p.y > this.waveH + PLAYER.maxAboveSurface) p.y = this.waveH + PLAYER.maxAboveSurface;
+      // 수면 근처에서 아래로 가려는 의도가 없으면 파도에 맞춰 출렁인다
+      const diving = v.y < -0.3;
+      if (p.y > sY - 0.6 && !diving) {
+        p.y = damp(p.y, sY, 8, dt);
+        if (v.y > 0) v.y = 0;
+      }
+    }
+    const floor = this.sample.seabedY + PLAYER.seabedClearance;
+    if (p.y < floor) {
+      p.y = floor;
+      if (v.y < 0) v.y = 0;
+    }
+
+    this.depth = this.waveH - p.y;
+    const under = this.depth > 0.6;
+    if (under !== this.wasUnder) {
+      this.onEvent(under ? 'enterWater' : 'exitWater');
+      this.wasUnder = under;
+    }
+
+    // ── 상태/진행 방향 ──
+    this.speed = Math.hypot(v.x, v.y, v.z);
+    const hs = Math.hypot(v.x, v.z);
+    if (hs > 0.3) this.heading = Math.atan2(-v.x, -v.z);
+    if (this.cruising) this.stroke = Stroke.Cruise;
+    else if (under) this.stroke = this.speed > 0.5 ? Stroke.Dive : Stroke.Float;
+    else this.stroke = this.speed > 0.5 ? Stroke.Freestyle : Stroke.Tread;
+  }
+}

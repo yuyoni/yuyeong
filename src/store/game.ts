@@ -1,0 +1,144 @@
+import { create } from 'zustand';
+import { subscribeWithSelector } from 'zustand/middleware';
+import { CAP_COLORS } from '@/src/lib/constants';
+import { randomNickname } from '@/src/lib/nickname';
+import { STORAGE_KEYS, storage } from '@/src/lib/storage';
+import type { Geo } from '@/src/world/geo';
+import { OPEN_SEA, type RegionInfo } from '@/src/world/regions';
+
+export type Screen = 'start' | 'loading' | 'playing';
+
+export interface Profile {
+  id: string;
+  name: string;
+  color: string;
+}
+
+export interface Toast {
+  id: number;
+  title: string;
+  sub?: string;
+  tone: 'normal' | 'first' | 'warn';
+  ttl: number;
+  key?: string;
+}
+
+export interface Hud {
+  geo: Geo;
+  diveDepth: number;
+  seabedMeters: number;
+  region: RegionInfo;
+  cruising: boolean;
+  underwater: boolean;
+}
+
+export interface Panels {
+  map: boolean;
+  passport: boolean;
+  settings: boolean;
+  chat: boolean;
+}
+
+export interface SpawnOption {
+  id: string;
+  name: string;
+  lat: number;
+  lon: number;
+}
+
+interface GameState {
+  screen: Screen;
+  profile: Profile;
+  spawn: Geo;
+  spawnId: string;
+  hud: Hud;
+  panels: Panels;
+  toasts: Toast[];
+  loadProgress: number;
+  setScreen: (s: Screen) => void;
+  setProfile: (p: Partial<Profile>) => void;
+  setSpawn: (g: Geo, id: string) => void;
+  setHud: (h: Partial<Hud>) => void;
+  setLoadProgress: (p: number) => void;
+  togglePanel: (k: keyof Panels, open?: boolean) => void;
+  closePanels: () => void;
+  pushToast: (t: Omit<Toast, 'id' | 'ttl' | 'tone'> & Partial<Pick<Toast, 'ttl' | 'tone'>>) => void;
+  dismissToast: (id: number) => void;
+}
+
+function uuid(): string {
+  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID();
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
+  });
+}
+
+function isProfile(v: unknown): v is Profile {
+  return (
+    typeof v === 'object' &&
+    v !== null &&
+    typeof (v as Profile).id === 'string' &&
+    typeof (v as Profile).name === 'string' &&
+    typeof (v as Profile).color === 'string'
+  );
+}
+
+function loadProfile(): Profile {
+  const saved = storage.getJSON(STORAGE_KEYS.profile, isProfile);
+  const color = saved && (CAP_COLORS as readonly string[]).includes(saved.color) ? saved.color : CAP_COLORS[3];
+  return { id: saved?.id || uuid(), name: saved?.name || randomNickname(), color };
+}
+
+let toastSeq = 1;
+const recentToastKeys = new Map<string, number>();
+
+export const DEFAULT_SPAWN: SpawnOption = { id: 'busan', name: '부산 해운대', lat: 34.9585, lon: 129.353 };
+
+export const useGame = create<GameState>()(
+  subscribeWithSelector((set, get) => ({
+    screen: 'start',
+    profile: loadProfile(),
+    spawn: { lat: DEFAULT_SPAWN.lat, lon: DEFAULT_SPAWN.lon },
+    spawnId: DEFAULT_SPAWN.id,
+    hud: {
+      geo: { lat: DEFAULT_SPAWN.lat, lon: DEFAULT_SPAWN.lon },
+      diveDepth: 0,
+      seabedMeters: 0,
+      region: OPEN_SEA,
+      cruising: false,
+      underwater: false,
+    },
+    panels: { map: false, passport: false, settings: false, chat: false },
+    toasts: [],
+    loadProgress: 0,
+    setScreen: (screen) => set({ screen }),
+    setProfile: (p) => {
+      const profile = { ...get().profile, ...p };
+      storage.setJSON(STORAGE_KEYS.profile, profile);
+      set({ profile });
+    },
+    setSpawn: (spawn, spawnId) => set({ spawn, spawnId }),
+    setHud: (h) => set({ hud: { ...get().hud, ...h } }),
+    setLoadProgress: (loadProgress) => set({ loadProgress }),
+    togglePanel: (k, open) => {
+      const cur = get().panels;
+      const next = open ?? !cur[k];
+      // 모달 패널(map/settings/passport)은 동시에 하나만
+      const base = k === 'chat' ? cur : { ...cur, map: false, passport: false, settings: false };
+      set({ panels: { ...base, [k]: next } });
+    },
+    closePanels: () => set({ panels: { map: false, passport: false, settings: false, chat: false } }),
+    pushToast: (t) => {
+      const now = Date.now();
+      if (t.key) {
+        const last = recentToastKeys.get(t.key);
+        if (last && now - last < 3000) return;
+        recentToastKeys.set(t.key, now);
+      }
+      const toast: Toast = { id: toastSeq++, tone: 'normal', ttl: 4000, ...t };
+      set({ toasts: [...get().toasts.slice(-2), toast] });
+    },
+    dismissToast: (id) => set({ toasts: get().toasts.filter((x) => x.id !== id) }),
+  })),
+);

@@ -1,0 +1,79 @@
+import { create } from 'zustand';
+import { subscribeWithSelector } from 'zustand/middleware';
+import { STORAGE_KEYS, storage } from '@/src/lib/storage';
+
+export type GraphicsSetting = 'auto' | 'low' | 'medium' | 'high';
+export type SkyMode = 'real' | 'day' | 'sunset' | 'night';
+
+export interface Settings {
+  graphics: GraphicsSetting;
+  volMaster: number;
+  volAmbient: number;
+  volSfx: number;
+  mouseSens: number;
+  invertY: boolean;
+  pointerLock: boolean;
+  sky: SkyMode;
+  reduceMotion: boolean;
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  graphics: 'auto',
+  volMaster: 80,
+  volAmbient: 80,
+  volSfx: 80,
+  mouseSens: 50,
+  invertY: false,
+  pointerLock: false,
+  sky: 'real',
+  reduceMotion: false,
+};
+
+const GRAPHICS: GraphicsSetting[] = ['auto', 'low', 'medium', 'high'];
+const SKIES: SkyMode[] = ['real', 'day', 'sunset', 'night'];
+
+/** 저장된 값 검증: 알 수 없는 키/잘못된 타입은 기본값으로 */
+export function sanitizeSettings(raw: unknown): Settings {
+  const s: Settings = { ...DEFAULT_SETTINGS };
+  if (typeof raw !== 'object' || raw === null) return s;
+  const r = raw as Record<string, unknown>;
+  const num = (k: keyof Settings, lo: number, hi: number) => {
+    const v = r[k];
+    if (typeof v === 'number' && Number.isFinite(v)) (s as unknown as Record<string, unknown>)[k] = Math.min(hi, Math.max(lo, v));
+  };
+  const bool = (k: keyof Settings) => {
+    if (typeof r[k] === 'boolean') (s as unknown as Record<string, unknown>)[k] = r[k];
+  };
+  if (GRAPHICS.includes(r.graphics as GraphicsSetting)) s.graphics = r.graphics as GraphicsSetting;
+  if (SKIES.includes(r.sky as SkyMode)) s.sky = r.sky as SkyMode;
+  num('volMaster', 0, 100);
+  num('volAmbient', 0, 100);
+  num('volSfx', 0, 100);
+  num('mouseSens', 1, 100);
+  bool('invertY');
+  bool('pointerLock');
+  bool('reduceMotion');
+  return s;
+}
+
+interface SettingsStore extends Settings {
+  set: (patch: Partial<Settings>) => void;
+}
+
+const isObj = (v: unknown): v is object => typeof v === 'object' && v !== null;
+
+export const useSettings = create<SettingsStore>()(
+  subscribeWithSelector((set) => ({
+    ...sanitizeSettings(storage.getJSON(STORAGE_KEYS.settings, isObj)),
+    set: (patch) => set(patch),
+  })),
+);
+
+useSettings.subscribe(
+  (s) => s,
+  (s) => {
+    const { set: _omit, ...data } = s;
+    void _omit;
+    storage.setJSON(STORAGE_KEYS.settings, data);
+  },
+);

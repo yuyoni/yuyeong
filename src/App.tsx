@@ -1,10 +1,93 @@
+'use client';
+
+import dynamic from 'next/dynamic';
+import { useEffect, useState } from 'react';
+import { input } from '@/src/input/state';
+import { isDebug } from '@/src/lib/debug';
+import { engine, loadStaticData, teleportOrigin } from '@/src/game/engine';
+import { player } from '@/src/game/player/playerState';
+import { requestCameraSnap } from '@/src/game/player/CameraRig';
+import { DEFAULT_SPAWN, useGame } from '@/src/store/game';
+import { ChatBox } from '@/src/ui/ChatBox';
+import { DebugOverlay } from '@/src/ui/DebugOverlay';
+import { Toasts } from '@/src/ui/Toasts';
+import type { Geo } from '@/src/world/geo';
+
+const GameCanvas = dynamic(() => import('@/src/game/GameCanvas'), { ssr: false });
+
+function placeAt(g: Geo) {
+  teleportOrigin(g, player.pos);
+  player.placeAt(g);
+  requestCameraSnap();
+}
+
 export default function App() {
+  const screen = useGame((s) => s.screen);
+  const setScreen = useGame((s) => s.setScreen);
+  const [debug] = useState(isDebug);
+
+  useEffect(() => {
+    if (debug) {
+      // 디버그 전용 콘솔 핸들(자동 검증용)
+      (window as unknown as Record<string, unknown>).__yy = { player, engine, input, useGame };
+    }
+  }, [debug]);
+
+  useEffect(() => {
+    void loadStaticData().then(() => {
+      const q = new URLSearchParams(window.location.search);
+      const lat = Number(q.get('lat'));
+      const lon = Number(q.get('lon'));
+      const spawn = engine.spawns.find((s) => s.id === 'busan') ?? DEFAULT_SPAWN;
+      let g: Geo = { lat: spawn.lat, lon: spawn.lon };
+      let id = spawn.id;
+      if (q.has('lat') && q.has('lon') && Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90) {
+        g = { lat, lon };
+        id = 'shared';
+      }
+      useGame.getState().setSpawn(g, id);
+      placeAt(g);
+    });
+  }, []);
+
+  const dive = async () => {
+    setScreen('loading');
+    const spawn = useGame.getState().spawn;
+    await loadStaticData();
+    await engine.world.preload(spawn, 1, (d, t) => useGame.getState().setLoadProgress(d / t));
+    const sea = engine.world.findNearestSea(spawn.lon, spawn.lat);
+    placeAt(sea);
+    input.enabled = true;
+    setScreen('playing');
+  };
+
   return (
-    <main className="fixed inset-0 grid place-items-center bg-abyss">
-      <div className="text-center">
-        <h1 className="anim-rise text-display font-extrabold tracking-[0.3em] text-foam">유영</h1>
-        <p className="mt-2 text-body text-mist">지구의 바다를, 헤엄쳐서.</p>
-      </div>
-    </main>
+    <>
+      <GameCanvas />
+      {screen === 'start' && (
+        <main className="fixed inset-0 grid place-items-center">
+          <div className="text-center">
+            <h1 className="anim-rise text-display font-extrabold tracking-[0.3em] text-foam">유영</h1>
+            <p className="mb-6 text-body text-mist">지구의 바다를, 헤엄쳐서.</p>
+            <button
+              onClick={() => void dive()}
+              className="h-[52px] rounded-xl bg-lagoon px-10 font-bold text-abyss hover:bg-shallow active:scale-[0.97]"
+            >
+              입수하기 🌊
+            </button>
+          </div>
+        </main>
+      )}
+      {screen === 'loading' && (
+        <div className="fixed inset-0 grid place-items-center bg-abyss/70 text-body">바다로 들어가는 중…</div>
+      )}
+      {screen === 'playing' && (
+        <div className="pointer-events-none fixed bottom-5 left-5">
+          <ChatBox />
+        </div>
+      )}
+      <Toasts />
+      {debug && <DebugOverlay />}
+    </>
   );
 }
