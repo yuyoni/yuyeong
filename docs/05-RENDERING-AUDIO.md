@@ -238,3 +238,14 @@
 - `useFrame` 안에서 할당 금지, `Vector3`는 재사용한다.
 - draw call 목표 < 150(보통). 디버그 오버레이에 `gl.info.render.calls`를 표시한다.
 - 탭이 백그라운드로 가면 `frameloop="never"`, 오디오는 suspend, 네트워크 송신은 1Hz로.
+
+## 12. 시각 검증 도구 (`?debug=1` 전용)
+- `?debug=1&scene=avatar[&seed=N]`: 바다 없이 회색 배경 턴테이블(`ui/debug/AvatarScene.tsx`). 키 1~5 영법(입영/자유형/잠영/수중 정지/물살 타기), R 외형 다시 뽑기, G 6명 나란히, Space 회전 멈춤. 핸들 `window.__avatar`.
+- `?debug=1&lat=..&lon=..&depth=<m|bottom>&pitch=<deg>[&time=h][&autostart=1]`: 입수 후 그 깊이에 고정(bottom = 해저 위 1.5m)하고 카메라 피치를 지정(+ 위 보기, − 아래 보기). 파서는 `lib/debugParams.ts`(단위 테스트).
+- `npm run shots [-- 이름]`: Playwright(playwright-core, Chrome + GPU 플래그)로 아래 장면을 `debug-shots/`에 저장(gitignore). dev 서버가 없으면 `out/`을 내장 정적 서버로 띄운다.
+  1. 턴테이블 정면·측면·뒷면 + 잠영 자세 + 6명
+  2. 제주 앞바다(33.39, 126.23) 깊이 8, 위 보기 60°
+  3. 같은 위치 깊이 8, 수평
+  4. 같은 위치 해저 근처, 아래 보기 −40°
+  5. 오키나와 근해(27.45, 126.47) 깊이 30, 수평
+

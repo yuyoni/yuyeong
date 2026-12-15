@@ -41,6 +41,13 @@ export function Player() {
         }
         player.speedMul = debugState.speedMul;
         player.update(dt, controls, engine.world, engine.waveHeightAt);
+        // 디버그 ?depth=: 깊이 고정(시각 검증용)
+        const hold = debugState.holdDepth;
+        if (hold !== null) {
+          const floorY = player.sample.seabedY + 1.5;
+          player.pos.y = hold === 'bottom' ? floorY : Math.max(floorY, player.waveH - hold);
+          player.vel.y = 0;
+        }
         if (controls.emote > 0) triggerEmote(EMOTES[controls.emote - 1]);
       }),
       registerSystem(ORDER.rebase, () => {

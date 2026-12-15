@@ -9,4 +9,6 @@ export const debugState = {
   timeOverride: null as number | null,
   /** /speed 배율 */
   speedMul: 1,
+  /** ?depth= 깊이 고정(m, 'bottom' = 해저 위 1.5m, null이면 해제) */
+  holdDepth: null as number | 'bottom' | null,
 };

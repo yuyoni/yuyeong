@@ -46,3 +46,6 @@ out/
 .next/
 server/.wrangler/
 server/node_modules/
+
+# 시각 검증 스크린샷(npm run shots)
+debug-shots/

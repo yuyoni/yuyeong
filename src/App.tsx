@@ -3,7 +3,8 @@
 import dynamic from 'next/dynamic';
 import { useEffect, useState } from 'react';
 import { input } from '@/src/input/state';
-import { isDebug } from '@/src/lib/debug';
+import { debugState, isDebug } from '@/src/lib/debug';
+import { camPitchFromDeg, parseDebugView, type DebugView } from '@/src/lib/debugParams';
 import { engine, loadStaticData, teleportOrigin } from '@/src/game/engine';
 import { player } from '@/src/game/player/playerState';
 import { cameraState, requestCameraSnap } from '@/src/game/player/CameraRig';
@@ -36,6 +37,7 @@ import type { SpawnOption } from '@/src/store/game';
 const RANDOM_ID = 'random';
 
 const GameCanvas = dynamic(() => import('@/src/game/GameCanvas'), { ssr: false });
+const AvatarScene = dynamic(() => import('@/src/ui/debug/AvatarScene').then((m) => m.AvatarScene), { ssr: false });
 const AvatarPreview = dynamic(() => import('@/src/ui/AvatarPreview').then((m) => m.AvatarPreview), { ssr: false });
 
 function placeAt(g: Geo) {
@@ -45,11 +47,39 @@ function placeAt(g: Geo) {
 }
 
 export default function App() {
+  const [view] = useState(() => (typeof window === 'undefined' ? null : parseDebugView(window.location.search)));
+  if (view?.scene === 'avatar') return <AvatarScene initialSeed={view.seed} />;
+  return <Game />;
+}
+
+async function diveNow(view: DebugView | null) {
+  // 사용자 제스처 안에서 AudioContext 생성/재개
+  void audio.start();
+  const game = useGame.getState();
+  game.setScreen('loading');
+  await loadStaticData();
+  const random = useGame.getState().spawnId === RANDOM_ID;
+  const spawn = random ? await resolveRandomSpawn() : useGame.getState().spawn;
+  await engine.world.preload(spawn, 1, (d, t) => useGame.getState().setLoadProgress(d / t));
+  const sea = engine.world.findNearestSea(spawn.lon, spawn.lat);
+  placeAt(sea);
+  // 디버그 시각 검증: 깊이·카메라 피치·시각 고정
+  if (view) {
+    if (view.time !== null) debugState.timeOverride = view.time;
+    debugState.holdDepth = view.depth;
+    if (view.pitchDeg !== null) input.pitch = camPitchFromDeg(view.pitchDeg);
+  }
+  // 입력 허용은 panelControl이 screen/panels를 보고 켠다
+  useGame.getState().setScreen('playing');
+  if (random) useGame.getState().pushToast({ title: spawnToastTitle(sea), key: 'spawn', ttl: 5000 });
+}
+
+function Game() {
   const screen = useGame((s) => s.screen);
-  const setScreen = useGame((s) => s.setScreen);
   const profile = useGame((s) => s.profile);
   const setProfile = useGame((s) => s.setProfile);
   const [debug] = useState(isDebug);
+  const [view] = useState(() => (typeof window === 'undefined' ? null : parseDebugView(window.location.search)));
   const [touchUi] = useState(wantsTouchUi);
   const spawnId = useGame((s) => s.spawnId);
   const [spawns, setSpawns] = useState<SpawnOption[]>([]);
@@ -80,23 +110,11 @@ export default function App() {
       }
       useGame.getState().setSpawn(g, id);
       placeAt(g);
+      if (view?.autostart) void diveNow(view);
     });
-  }, []);
+  }, [view]);
 
-  const dive = async () => {
-    // 사용자 제스처 안에서 AudioContext 생성/재개
-    void audio.start();
-    setScreen('loading');
-    await loadStaticData();
-    const random = useGame.getState().spawnId === RANDOM_ID;
-    const spawn = random ? await resolveRandomSpawn() : useGame.getState().spawn;
-    await engine.world.preload(spawn, 1, (d, t) => useGame.getState().setLoadProgress(d / t));
-    const sea = engine.world.findNearestSea(spawn.lon, spawn.lat);
-    placeAt(sea);
-    // 입력 허용은 panelControl이 screen/panels를 보고 켠다
-    setScreen('playing');
-    if (random) useGame.getState().pushToast({ title: spawnToastTitle(sea), key: 'spawn', ttl: 5000 });
-  };
+  const dive = () => void diveNow(view);
 
   return (
     <>
@@ -140,7 +158,7 @@ export default function App() {
               </select>
             </label>
             <button
-              onClick={() => void dive()}
+              onClick={dive}
               className="h-[52px] rounded-xl bg-lagoon px-10 font-bold text-abyss hover:bg-shallow active:scale-[0.97]"
             >
               입수하기 🌊
