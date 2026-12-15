@@ -23,7 +23,7 @@ function ToastItem({ t }: { t: Toast }) {
 export function Toasts() {
   const toasts = useGame((s) => s.toasts);
   return (
-    <div aria-live="polite" className="pointer-events-none fixed left-1/2 top-24 z-40 flex -translate-x-1/2 flex-col items-center gap-2">
+    <div aria-live="polite" className="pointer-events-none fixed left-1/2 top-24 z-30 flex w-max max-w-[calc(100vw-24px)] -translate-x-1/2 flex-col items-center gap-2 max-sm:top-auto max-sm:bottom-[220px]">
       {toasts.map((t) => (
         <ToastItem key={t.id} t={t} />
       ))}

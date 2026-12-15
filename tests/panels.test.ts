@@ -3,6 +3,7 @@ import { clampView, MAP_ZOOM, zoomAt } from '@/src/lib/mapView';
 import { anyModalOpen, hotkeyAction, inputAllowed } from '@/src/ui/panelControl';
 import { addStamp, distanceStep, formatKm, formatStampDate, isStampList, sortRecent } from '@/src/store/passport';
 import type { Panels } from '@/src/store/game';
+import { DESKTOP_ROWS, helpVisible, shouldAutoShow, TOUCH_ROWS, useHelp } from '@/src/ui/HelpPopover';
 
 const closed: Panels = { map: false, passport: false, settings: false, chat: false };
 
@@ -13,6 +14,7 @@ describe('패널 단축키와 입력 잠금', () => {
     expect(hotkeyAction('Escape', closed)).toEqual({ kind: 'toggle', panel: 'settings' });
     expect(hotkeyAction('Escape', { ...closed, map: true })).toEqual({ kind: 'close' });
     expect(hotkeyAction('KeyW', closed)).toBeNull();
+    expect(hotkeyAction('KeyH', closed)).toEqual({ kind: 'help' });
   });
   it('패널이 열려 있거나 플레이 중이 아니면 이동/카메라 입력을 막는다', () => {
     expect(inputAllowed('playing', closed)).toBe(true);
@@ -63,5 +65,30 @@ describe('세계 지도 보기', () => {
     const n = zoomAt(v, 1.5, sx, sy);
     expect(n.cx + (sx - 0.5) / n.zoom).toBeCloseTo(before.x);
     expect(n.cy + (sy - 0.5) / n.zoom).toBeCloseTo(before.y);
+  });
+});
+
+describe('조작 도움말', () => {
+  it('hover/고정/자동 중 하나면 열린다', () => {
+    expect(helpVisible(false, false, false)).toBe(false);
+    expect(helpVisible(true, false, false)).toBe(true);
+    expect(helpVisible(false, true, false)).toBe(true);
+    expect(helpVisible(false, false, true)).toBe(true);
+  });
+  it('다시 보지 않기를 누른 뒤에는 자동 표시하지 않는다', () => {
+    expect(shouldAutoShow(null)).toBe(true);
+    expect(shouldAutoShow('1')).toBe(false);
+  });
+  it('H 토글: 자동 표시 중에 누르면 고정, 다시 누르면 해제', () => {
+    useHelp.setState({ pinned: false, auto: true });
+    useHelp.getState().togglePinned();
+    expect(useHelp.getState()).toMatchObject({ pinned: true, auto: false });
+    useHelp.getState().togglePinned();
+    expect(useHelp.getState().pinned).toBe(false);
+  });
+  it('데스크톱 표에 요구한 단축키가 모두 있다', () => {
+    const keys = DESKTOP_ROWS.flatMap(([k]) => k).join(' ');
+    for (const k of ['↑', '↓', '←', '→', 'Space', 'C', 'Shift', 'Q', '1~4', 'Enter', 'M', 'P', 'Esc', 'H']) expect(keys).toContain(k);
+    expect(TOUCH_ROWS.length).toBeGreaterThan(5);
   });
 });

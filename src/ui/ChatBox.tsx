@@ -6,6 +6,7 @@ import { stripControl } from '@/src/lib/nickname';
 import { clearKeys } from '@/src/input/keyboard';
 import { runDebugCommand } from '@/src/game/actions';
 import { useGame } from '@/src/store/game';
+import { wantsTouchUi } from '@/src/input/touch';
 import { useNet } from '@/src/store/net';
 
 /** 채팅 전송 훅(네트워크 연결은 Phase 9에서 주입) */
@@ -19,6 +20,7 @@ export function ChatBox() {
   const [text, setText] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
   const chat = useNet((s) => s.chat);
+  const [touch] = useState(wantsTouchUi);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -87,7 +89,7 @@ export function ChatBox() {
           className="glass w-full px-3 py-2 text-body text-foam placeholder:text-mist/70 focus:outline-none"
         />
       ) : (
-        <div className="text-caption text-mist">Enter로 채팅</div>
+        !touch && <div className="text-caption text-mist">Enter로 채팅</div>
       )}
     </div>
   );

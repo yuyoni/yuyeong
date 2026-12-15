@@ -6,6 +6,7 @@ import { useNet } from '@/src/store/net';
 import { player } from '@/src/game/player/playerState';
 import { Minimap } from './Minimap';
 import { IconButton } from './components/controls';
+import { HelpPopover } from './HelpPopover';
 
 const DOT: Record<string, string> = { connected: 'bg-kelp', searching: 'bg-sun anim-pulse', offline: 'bg-mist' };
 
@@ -56,6 +57,7 @@ export function TopRightBar({ compact }: { compact: boolean }) {
         <IconButton label="설정 (Esc)" active={panels.settings} onClick={() => togglePanel('settings')}>
           <Settings size={18} />
         </IconButton>
+        <HelpPopover touch={compact} />
       </div>
     </div>
   );
