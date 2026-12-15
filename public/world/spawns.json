@@ -1,0 +1,72 @@
+[
+  {
+    "id": "busan",
+    "name": "부산 해운대",
+    "lat": 34.9585,
+    "lon": 129.353,
+    "corrected": true
+  },
+  {
+    "id": "jeju",
+    "name": "제주 협재",
+    "lat": 33.5962,
+    "lon": 126.0571,
+    "corrected": true
+  },
+  {
+    "id": "gangneung",
+    "name": "강릉 경포",
+    "lat": 38.0347,
+    "lon": 129.0894,
+    "corrected": true
+  },
+  {
+    "id": "okinawa",
+    "name": "오키나와",
+    "lat": 26.521,
+    "lon": 127.4634,
+    "corrected": true
+  },
+  {
+    "id": "waikiki",
+    "name": "하와이 와이키키",
+    "lat": 21.0278,
+    "lon": -157.9175,
+    "corrected": true
+  },
+  {
+    "id": "bondi",
+    "name": "시드니 본다이",
+    "lat": -34.0796,
+    "lon": 151.5015,
+    "corrected": true
+  },
+  {
+    "id": "nice",
+    "name": "프랑스 니스",
+    "lat": 43.4839,
+    "lon": 7.4927,
+    "corrected": true
+  },
+  {
+    "id": "copacabana",
+    "name": "리우 코파카바나",
+    "lat": -23.269,
+    "lon": -43.1763,
+    "corrected": true
+  },
+  {
+    "id": "capetown",
+    "name": "케이프타운",
+    "lat": -33.772,
+    "lon": 18.1714,
+    "corrected": true
+  },
+  {
+    "id": "maldives",
+    "name": "몰디브",
+    "lat": 4.3726,
+    "lon": 73.3228,
+    "corrected": true
+  }
+]

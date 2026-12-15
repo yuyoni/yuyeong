@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "width": 8192,
+  "height": 4096,
+  "tileSize": 256,
+  "cols": 32,
+  "rows": 16,
+  "generatedAt": "2026-12-15T15:43:25.762Z",
+  "source": "Natural Earth 5.x"
+}
