@@ -8,11 +8,8 @@ import { runDebugCommand } from '@/src/game/actions';
 import { useGame } from '@/src/store/game';
 import { wantsTouchUi } from '@/src/input/touch';
 import { useNet } from '@/src/store/net';
-
-/** 채팅 전송 훅(네트워크 연결은 Phase 9에서 주입) */
-export const chatHooks = {
-  send: (_text: string): void => {},
-};
+import { sendLocalChat } from '@/src/net/chat';
+import { chatLogName } from '@/src/net/chatProximity';
 
 export function ChatBox() {
   const open = useGame((s) => s.panels.chat);
@@ -51,7 +48,7 @@ export function ChatBox() {
     togglePanel('chat', false);
     if (!msg) return;
     if (runDebugCommand(msg)) return;
-    chatHooks.send(msg);
+    sendLocalChat(msg);
   };
 
   return (
@@ -60,7 +57,7 @@ export function ChatBox() {
         {chat.slice(-5).map((l) => (
           <li key={l.id} className="truncate drop-shadow">
             <span style={{ color: l.color }} className="font-semibold">
-              {l.name}
+              {chatLogName(l.name, l.dist)}
             </span>
             <span className="text-mist">: </span>
             <span className="text-foam">{l.text}</span>
@@ -84,7 +81,7 @@ export function ChatBox() {
             }
           }}
           onBlur={() => togglePanel('chat', false)}
-          placeholder="메시지 (Enter로 보내기)"
+          placeholder={`주변 ${CHAT.radius}m 안의 사람에게 보내기`}
           aria-label="채팅 메시지"
           className="glass w-full px-3 py-2 text-body text-foam placeholder:text-mist/70 focus:outline-none"
         />

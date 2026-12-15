@@ -89,7 +89,10 @@ interface EmoteMsg { t: 'e'; id: string; q: number; k: 'wave'|'jump'|'heart'|'bu
 
 ## 8. 채팅과 이모트 UX
 - Enter로 입력창 열기, Enter로 전송, Esc로 취소. 입력 중에는 이동 키를 막는다.
-- 내 메시지도 즉시 로컬 말풍선과 로그에 표시한다(낙관적 반영).
+- 내 메시지도 즉시 로컬 말풍선과 로그에 표시한다(낙관적 반영). 내 메시지는 거리와 무관하게 항상 보인다.
+- **근거리 필터(수신 측, `net/chatProximity.ts`)**: 채팅은 셀 단위로 브로드캐스트되지만, 받은 쪽은 보낸 사람의 **보간된 로컬 위치**와 내 위치의 3D 거리가 `CHAT.radius = 60`m 이하일 때만 로그·말풍선에 표시한다(`receiveChat(peerId, name, color, text, senderPos)`). 아직 상태를 한 번도 받지 못한 피어(위치 모름)의 채팅은 버린다. 서버·추가 메시지 없이 수신 측 판정만으로 끝난다.
+- 로그 표기: `해파리 (12m): 안녕하세요`(거리는 받은 순간 기준, 반올림).
+- 말풍선: 사람당 최대 2개, 6초 + 페이드 1초(`BubbleStacks`).
 - 로그는 메모리에만 최근 30개. 새로고침하면 사라진다(DB 없음).
 - 디버그 명령(`?debug=1`): `/tp lat lon`, `/time h`, `/speed n`은 전송하지 않고 로컬에서 처리한다.
 
@@ -128,4 +131,5 @@ OceanCell (Durable Object, Hibernation WebSocket API)
 - `cells.test.ts`: 셀 계산, 사분면별 2×2, wrap, 극지방 중복 제거.
 - `protocol.test.ts`: 정상/비정상 메시지 검증, 문자열 정제.
 - `interpolation.test.ts`: 보간, 외삽 한계, 경도 wrap 보간.
+- `chatProximity.test.ts`: 반경 필터(60m 경계, 위치 모름, NaN), 로그 표기, 말풍선 스택(2개)과 만료(6초+1초).
 - 수동: 같은 브라우저의 일반 창 + 시크릿 창 두 개로 `/?lat=35.156&lon=129.165&debug=1` 접속 → 10초 안에 서로 보여야 한다.

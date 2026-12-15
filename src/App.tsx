@@ -29,6 +29,11 @@ import { usePanelControl } from '@/src/ui/panelControl';
 import { usePassport } from '@/src/store/passport';
 import type { Geo } from '@/src/world/geo';
 import { randomSeed } from '@/src/game/player/appearance';
+import { resolveRandomSpawn, spawnToastTitle } from '@/src/game/spawn';
+import type { SpawnOption } from '@/src/store/game';
+
+/** 출발지 드롭다운 값: 'random' | spawns.json id | 'shared' */
+const RANDOM_ID = 'random';
 
 const GameCanvas = dynamic(() => import('@/src/game/GameCanvas'), { ssr: false });
 const AvatarPreview = dynamic(() => import('@/src/ui/AvatarPreview').then((m) => m.AvatarPreview), { ssr: false });
@@ -46,6 +51,9 @@ export default function App() {
   const setProfile = useGame((s) => s.setProfile);
   const [debug] = useState(isDebug);
   const [touchUi] = useState(wantsTouchUi);
+  const spawnId = useGame((s) => s.spawnId);
+  const [spawns, setSpawns] = useState<SpawnOption[]>([]);
+  const [sharedGeo, setSharedGeo] = useState<Geo | null>(null);
   usePanelControl();
 
   useEffect(() => {
@@ -60,12 +68,15 @@ export default function App() {
       const q = new URLSearchParams(window.location.search);
       const lat = Number(q.get('lat'));
       const lon = Number(q.get('lon'));
-      const spawn = engine.spawns.find((s) => s.id === 'busan') ?? DEFAULT_SPAWN;
+      setSpawns(engine.spawns);
+      // 기본은 랜덤 출발(배경 장면은 부산), ?lat=&lon=이 있으면 그 좌표가 우선
+      const spawn = engine.spawns.find((s) => s.id === DEFAULT_SPAWN.id) ?? DEFAULT_SPAWN;
       let g: Geo = { lat: spawn.lat, lon: spawn.lon };
-      let id = spawn.id;
+      let id = RANDOM_ID;
       if (q.has('lat') && q.has('lon') && Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90) {
         g = { lat, lon };
         id = 'shared';
+        setSharedGeo(g);
       }
       useGame.getState().setSpawn(g, id);
       placeAt(g);
@@ -76,13 +87,15 @@ export default function App() {
     // 사용자 제스처 안에서 AudioContext 생성/재개
     void audio.start();
     setScreen('loading');
-    const spawn = useGame.getState().spawn;
     await loadStaticData();
+    const random = useGame.getState().spawnId === RANDOM_ID;
+    const spawn = random ? await resolveRandomSpawn() : useGame.getState().spawn;
     await engine.world.preload(spawn, 1, (d, t) => useGame.getState().setLoadProgress(d / t));
     const sea = engine.world.findNearestSea(spawn.lon, spawn.lat);
     placeAt(sea);
     // 입력 허용은 panelControl이 screen/panels를 보고 켠다
     setScreen('playing');
+    if (random) useGame.getState().pushToast({ title: spawnToastTitle(sea), key: 'spawn', ttl: 5000 });
   };
 
   return (
@@ -103,6 +116,29 @@ export default function App() {
                 🎲 다시 뽑기
               </button>
             </div>
+            <label className="mb-3 block">
+              <span className="sr-only">출발 해변</span>
+              <select
+                value={spawnId}
+                onChange={(e) => {
+                  const id = e.target.value;
+                  const b = spawns.find((x) => x.id === id);
+                  const g = id === 'shared' && sharedGeo ? sharedGeo : b ? { lat: b.lat, lon: b.lon } : useGame.getState().spawn;
+                  useGame.getState().setSpawn(g, id);
+                  if (b || id === 'shared') placeAt(g);
+                }}
+                aria-label="출발 해변"
+                className="glass h-10 w-[240px] px-3 text-body text-foam focus:outline-none [&>option]:bg-deep [&>option]:text-foam"
+              >
+                <option value={RANDOM_ID}>🎲 랜덤</option>
+                {sharedGeo && <option value="shared">📍 공유받은 위치</option>}
+                {spawns.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}
+                  </option>
+                ))}
+              </select>
+            </label>
             <button
               onClick={() => void dive()}
               className="h-[52px] rounded-xl bg-lagoon px-10 font-bold text-abyss hover:bg-shallow active:scale-[0.97]"

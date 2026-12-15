@@ -10,6 +10,8 @@ export interface ChatLine {
   text: string;
   at: number;
   self: boolean;
+  /** 받은 메시지: 보낸 사람까지 거리(m) */
+  dist?: number;
 }
 
 interface NetState {

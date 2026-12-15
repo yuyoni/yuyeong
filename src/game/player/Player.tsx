@@ -8,6 +8,8 @@ import { useGame } from '@/src/store/game';
 import { engine, maybeRebase } from '@/src/game/engine';
 import { ORDER, registerSystem } from '@/src/game/systems';
 import { EmoteFx } from '@/src/game/fx/EmoteFx';
+import { ChatBubbles } from '@/src/game/fx/ChatBubbles';
+import { SELF_ID } from '@/src/net/chat';
 import { onLocalEmote, player, playerFx, triggerEmote } from './playerState';
 import { Stroke } from './PlayerController';
 import { createSwimmer } from './Swimmer';
@@ -92,6 +94,7 @@ export function Player() {
     <>
       <primitive object={rig.root} />
       <EmoteFx anchor={rig.headTop} subscribe={onLocalEmote} />
+      <ChatBubbles anchor={rig.headTop} id={SELF_ID} />
     </>
   );
 }
