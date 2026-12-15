@@ -4,6 +4,7 @@ import { debugState, isDebug } from '@/src/lib/debug';
 import { wrapLon } from '@/src/lib/math';
 import { LAT_LIMIT } from '@/src/lib/constants';
 import { useGame } from '@/src/store/game';
+import { useSettings } from '@/src/store/settings';
 import type { Geo } from '@/src/world/geo';
 import { engine, teleportOrigin } from './engine';
 import { player } from './player/playerState';
@@ -41,6 +42,12 @@ export function runDebugCommand(text: string): boolean {
       debugState.speedMul = cmd.mul;
       toast({ title: `속도 배율 ×${cmd.mul}`, ttl: 2000 });
       break;
+    case 'weather': {
+      useSettings.getState().set({ weather: cmd.mode });
+      const names = { auto: '자동(랜덤)', clear: '맑음', cloudy: '흐림', rain: '비', storm: '폭풍' } as const;
+      toast({ title: `날씨: ${names[cmd.mode]}`, ttl: 2000 });
+      break;
+    }
     case 'error':
       toast({ title: cmd.message, tone: 'warn', ttl: 2500 });
       break;

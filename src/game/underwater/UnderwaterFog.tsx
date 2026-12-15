@@ -32,7 +32,8 @@ export function UnderwaterFog() {
         shared.uCamDepth.value = cameraState.depth;
 
         // 수중 안개: 색 = mix(얕음, 깊음) × 태양 고도 계수(밤 0.25)
-        const sunF = 0.25 + 0.75 * skyState.sunIntensity;
+        // 흐림·비·폭풍이면 수중도 더 어둡게
+        const sunF = (0.25 + 0.75 * skyState.sunIntensity) * (1 - 0.45 * shared.uCloud.value);
         uw.copy(SHALLOW).lerp(DEEP, smoothstep(0, 120, depth)).multiplyScalar(sunF);
         shared.uUwFogColor.value.copy(uw);
         shared.uUwFogDensity.value = Math.min(0.04, 0.018 + depth * 0.00012);

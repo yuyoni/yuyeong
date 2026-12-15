@@ -11,6 +11,8 @@ import { Particles } from './underwater/Particles';
 import { Bubbles } from './underwater/Bubbles';
 import { Splash } from './fx/Splash';
 import { SpeedLines } from './fx/SpeedLines';
+import { WeatherSystem } from './weather/WeatherSystem';
+import { AudioSystem } from '@/src/audio/AudioSystem';
 import { Effects } from './Effects';
 import { QualityController } from './QualityController';
 import { Seabed } from './terrain/Seabed';
@@ -35,6 +37,8 @@ export function World() {
       <Bubbles />
       <Splash />
       <SpeedLines />
+      <WeatherSystem />
+      <AudioSystem />
       <QualityController />
       <Effects />
     </>

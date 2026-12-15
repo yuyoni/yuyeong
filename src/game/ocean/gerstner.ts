@@ -1,91 +1,99 @@
 /**
- * Gerstner 파도: CPU와 GPU(shaders/water.ts)가 같은 파라미터를 쓴다.
- * 위상은 rebase 때 phase += k*(D·Δ)로 누적해 uniform uPhase[i]로 넘긴다.
+ * Gerstner 파도: CPU와 GPU(shaders/water.ts)가 같은 파라미터와 같은 식을 쓴다.
+ * 파도 세트는 날씨(src/weather/waveParams.ts)에서 매 프레임 만들어지고,
+ * 위상은 f = k·(D·(xz - anchor)) + phase[i] (WavePhaseTracker가 적분/동기화).
+ *
+ * 최종 진폭 = 날씨 파고 × coastFactor(해안 거리) × setFactor(공간 변화)
  */
-export interface Wave {
-  dirDeg: number;
-  wavelength: number;
-  steepness: number;
-  speedMul: number;
-}
+import {
+  WAVE_COUNT,
+  WavePhaseTracker,
+  buildWaves,
+  coastFactor,
+  coastSteepness,
+  createWaveSet,
+  setFactor,
+  type WaveInput,
+} from '@/src/weather/waveParams';
 
-export const WAVES: Wave[] = [
-  { dirDeg: 20, wavelength: 60, steepness: 0.18, speedMul: 1.0 },
-  { dirDeg: -15, wavelength: 31, steepness: 0.16, speedMul: 1.0 },
-  { dirDeg: 65, wavelength: 18, steepness: 0.14, speedMul: 1.0 },
-  { dirDeg: -50, wavelength: 11, steepness: 0.12, speedMul: 1.0 },
-  { dirDeg: 35, wavelength: 6.5, steepness: 0.1, speedMul: 1.0 },
-  { dirDeg: -80, wavelength: 4.1, steepness: 0.08, speedMul: 1.0 },
-  { dirDeg: 10, wavelength: 2.6, steepness: 0.06, speedMul: 1.0 },
-  { dirDeg: 100, wavelength: 1.7, steepness: 0.05, speedMul: 1.0 },
-];
+export const MAX_WAVES = WAVE_COUNT;
 
-export const MAX_WAVES = WAVES.length;
+/** 현재 파도 세트(날씨에서 갱신) */
+export const waveSet = createWaveSet();
+buildWaves({ hs: 0.6, period: 6, wind: 3, waveDir: 0.35, windDir: 0.5 }, waveSet);
 
-/** 전체 진폭 배율: 명세 파라미터 그대로면 합성 진폭이 약 3.3m라 너무 거칠다(docs/DECISIONS.md) */
-export const WAVE_AMP = 0.5;
-
-export interface WaveParams {
-  dx: number;
-  dz: number;
-  k: number;
-  c: number;
-  a: number;
-}
-
-/** 파도 방향: dirDeg는 +X(동)에서 -Z(북) 쪽으로 반시계 */
-export const WAVE_PARAMS: WaveParams[] = WAVES.map((w) => {
-  const r = (w.dirDeg * Math.PI) / 180;
-  const k = (2 * Math.PI) / w.wavelength;
-  return { dx: Math.cos(r), dz: -Math.sin(r), k, c: Math.sqrt(9.8 / k) * w.speedMul, a: (w.steepness / k) * WAVE_AMP };
-});
-
-/** 최대 파고(모든 파도 진폭 합) */
-export const MAX_HEIGHT = WAVE_PARAMS.reduce((s, w) => s + w.a, 0);
-
-/** 해안 감쇠 계수 */
-export function coastDamping(coastUnits: number): number {
-  const t = Math.min(1, Math.max(0, coastUnits / 40));
-  return t * t * (3 - 2 * t);
-}
+export const phaseTracker = new WavePhaseTracker();
 
 export const waveState = {
-  /** 누적 위상(라디안) */
-  phase: new Float32Array(MAX_WAVES),
+  /** 사용 중인 파도 수(프리셋) */
   count: 6,
+  /** 위상 기준점(로컬 좌표). 보통 플레이어 근처 */
+  anchorX: 0,
+  anchorZ: 0,
+  /** 세트파 위상 3개 */
+  setPhase: new Float64Array(3),
+  /** 수평 변위 배율 상한: 해안 가파름×공간 변화(최대 1.25)까지 곱해도 Σ Q·k·a ≤ 0.95 */
+  chopCap: 1,
 };
 
-/** rebase: 로컬 좌표가 -Δ 이동하므로 위상에 k*(D·Δ)를 더한다 */
-export function accumulatePhase(dx: number, dz: number): void {
-  for (let i = 0; i < MAX_WAVES; i++) {
-    const w = WAVE_PARAMS[i];
-    const v = waveState.phase[i] + w.k * (w.dx * dx + w.dz * dz);
-    waveState.phase[i] = v % (Math.PI * 2);
-  }
+function updateChopCap(): void {
+  let ka = 0;
+  for (let i = 0; i < MAX_WAVES; i++) ka += waveSet.k[i] * waveSet.a[i];
+  waveState.chopCap = ka > 0 ? 0.95 / (ka * 1.25) : 1;
+}
+updateChopCap();
+
+export function setWaveWeather(inp: WaveInput): void {
+  buildWaves(inp, waveSet);
+  updateChopCap();
+}
+
+/** 기준점 이동(플레이어 추적, rebase): 위상을 누적해 파도가 튀지 않게 */
+export function moveAnchor(x: number, z: number): void {
+  const dx = x - waveState.anchorX;
+  const dz = z - waveState.anchorZ;
+  if (dx === 0 && dz === 0) return;
+  phaseTracker.shift(waveSet, dx, dz);
+  waveState.anchorX = x;
+  waveState.anchorZ = z;
+}
+
+/** rebase: 로컬 좌표가 -Δ 이동하므로 기준점도 같이 옮긴다(위상 불변) */
+export function rebaseAnchor(dx: number, dz: number): void {
+  waveState.anchorX -= dx;
+  waveState.anchorZ -= dz;
+}
+
+/** 위치별 진폭/가파름 배율 */
+export function ampAt(x: number, z: number, coastUnits: number): number {
+  return coastFactor(coastUnits) * setFactor(x, z, waveState.setPhase);
 }
 
 const tmp = { x: 0, y: 0, z: 0 };
 
-/** 기준점 (x,z)에서의 변위 */
+/** 기준점 (x,z)에서의 변위. amp: 진폭 배율, steep: 수평 변위 배율 */
 export function displacement(
   x: number,
   z: number,
-  t: number,
   count: number,
   amp: number,
+  steep: number,
   out: { x: number; y: number; z: number },
 ): void {
   out.x = 0;
   out.y = 0;
   out.z = 0;
+  const ws = waveSet;
+  const ax = waveState.anchorX;
+  const az = waveState.anchorZ;
+  const ph = phaseTracker.phase;
   for (let i = 0; i < count; i++) {
-    const w = WAVE_PARAMS[i];
-    const f = w.k * (w.dx * x + w.dz * z) - w.c * t + waveState.phase[i];
-    const a = w.a * amp;
-    const cf = Math.cos(f);
-    out.x += w.dx * a * cf;
+    const f = ws.k[i] * (ws.dx[i] * (x - ax) + ws.dz[i] * (z - az)) + ph[i];
+    const a = ws.a[i] * amp;
+    const h = Math.min(waveState.chopCap, ws.q[i] * steep) * a * Math.cos(f);
+    out.x += ws.dx[i] * h;
     out.y += a * Math.sin(f);
-    out.z += w.dz * a * cf;
+    out.z += ws.dz[i] * h;
   }
 }
 
@@ -93,14 +101,16 @@ export function displacement(
  * 수면 높이(x,z). Gerstner는 수평 변위가 있으므로 고정점 반복 2회로
  * "변위 후 (x,z)에 오는 기준점"을 찾는다.
  */
-export function waveHeight(x: number, z: number, t: number, count = waveState.count, amp = 1): number {
+export function waveHeight(x: number, z: number, count = waveState.count, amp = 1, steep = 1): number {
   let px = x;
   let pz = z;
   for (let it = 0; it < 2; it++) {
-    displacement(px, pz, t, count, amp, tmp);
+    displacement(px, pz, count, amp, steep, tmp);
     px = x - tmp.x;
     pz = z - tmp.z;
   }
-  displacement(px, pz, t, count, amp, tmp);
+  displacement(px, pz, count, amp, steep, tmp);
   return tmp.y;
 }
+
+export { coastSteepness };

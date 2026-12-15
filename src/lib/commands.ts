@@ -3,6 +3,7 @@ export type DebugCommand =
   | { kind: 'tp'; lat: number; lon: number }
   | { kind: 'time'; hour: number | null }
   | { kind: 'speed'; mul: number }
+  | { kind: 'weather'; mode: 'auto' | 'clear' | 'cloudy' | 'rain' | 'storm' }
   | { kind: 'error'; message: string };
 
 export function parseCommand(text: string): DebugCommand | null {
@@ -27,6 +28,11 @@ export function parseCommand(text: string): DebugCommand | null {
       const [n] = nums;
       if (!Number.isFinite(n) || n <= 0 || n > 1000) return { kind: 'error', message: '사용법: /speed <n>' };
       return { kind: 'speed', mul: n };
+    }
+    case 'weather': {
+      const m = args[0];
+      if (m === 'auto' || m === 'clear' || m === 'cloudy' || m === 'rain' || m === 'storm') return { kind: 'weather', mode: m };
+      return { kind: 'error', message: '사용법: /weather auto|clear|cloudy|rain|storm' };
     }
     default:
       return { kind: 'error', message: `알 수 없는 명령: /${cmd ?? ''}` };

@@ -12,7 +12,12 @@ import { DEFAULT_SPAWN, useGame } from '@/src/store/game';
 import { useSettings } from '@/src/store/settings';
 import { useQuality } from '@/src/game/quality';
 import { ChatBox } from '@/src/ui/ChatBox';
+import { audio } from '@/src/audio/AudioEngine';
+import { weatherState } from '@/src/weather/weatherState';
+import { remotePeers } from '@/src/net/peerRegistry';
 import { MobileControls } from '@/src/ui/MobileControls';
+import { TopRightBar } from '@/src/ui/TopRightBar';
+import { WeatherChip } from '@/src/ui/WeatherChip';
 import { wantsTouchUi } from '@/src/input/touch';
 import { DebugOverlay } from '@/src/ui/DebugOverlay';
 import { Toasts } from '@/src/ui/Toasts';
@@ -35,7 +40,7 @@ export default function App() {
   useEffect(() => {
     if (debug) {
       // 디버그 전용 콘솔 핸들(자동 검증용)
-      (window as unknown as Record<string, unknown>).__yy = { player, engine, input, useGame, useSettings, useQuality, cameraState, underwaterState };
+      (window as unknown as Record<string, unknown>).__yy = { player, engine, input, useGame, useSettings, useQuality, cameraState, underwaterState, audio, weatherState, remotePeers };
     }
   }, [debug]);
 
@@ -57,6 +62,8 @@ export default function App() {
   }, []);
 
   const dive = async () => {
+    // 사용자 제스처 안에서 AudioContext 생성/재개
+    void audio.start();
     setScreen('loading');
     const spawn = useGame.getState().spawn;
     await loadStaticData();
@@ -93,6 +100,13 @@ export default function App() {
         </div>
       )}
       {screen === 'playing' && touchUi && <MobileControls />}
+      {screen === 'playing' && <TopRightBar compact={touchUi} />}
+      {screen === 'playing' && (
+        <div className={`pointer-events-none fixed left-5 z-10 ${debug ? 'top-40' : 'top-5'}`}>
+          {/* 위치 패널(Phase 8)이 이 위에 들어간다 */}
+          <WeatherChip />
+        </div>
+      )}
       <Toasts />
       {debug && <DebugOverlay />}
     </>

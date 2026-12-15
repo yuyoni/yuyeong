@@ -57,7 +57,7 @@ export function Player() {
         rig.applyPose(anim.pose);
 
         // 진행 방향(yaw)과 속도 방향 피치를 부드럽게 따라간다
-        yaw = dampAngle(yaw, player.heading, 6, dt);
+        yaw = dampAngle(yaw, player.heading, 12, dt); // 약 0.25초에 이동 방향으로
         const v = player.vel;
         const hs = Math.hypot(v.x, v.z);
         const moving = player.speed > 0.6 || player.airborne;

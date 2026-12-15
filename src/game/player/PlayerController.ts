@@ -32,6 +32,12 @@ export type Stroke = (typeof Stroke)[keyof typeof Stroke];
 /** 수면에 떠 있을 때 몸 중심 y = 파도 높이 + FLOAT_OFFSET */
 export const FLOAT_OFFSET = -0.25;
 const GRAVITY = 14;
+
+/** 수중 속도 배율: 수면에 떠 있는 깊이(0.25) → 1.0, 깊이 2 이상 → SPEED.underwaterMul, 사이는 smoothstep */
+export function underwaterSpeedMul(depth: number): number {
+  const t = Math.min(1, Math.max(0, (depth + FLOAT_OFFSET) / (2 + FLOAT_OFFSET)));
+  return 1 + (SPEED.underwaterMul - 1) * t * t * (3 - 2 * t);
+}
 const JUMP_V = 6.5;
 /** 돌고래 점프 이모트: 체공 약 1.2초 */
 export const DOLPHIN_V = 8.4;
@@ -150,13 +156,14 @@ export class PlayerController {
       const str = c.strafe;
       const mag = Math.hypot(fwd, str);
       if (mag > 0.01 || c.up !== 0) hasInput = true;
-      const base = (c.fast ? SPEED.fast : SPEED.base) * mul;
+      // 수중 속도 보너스: 깊이 0~2에서 smoothstep으로 ×1.3까지(수면 경계에서 튀지 않게)
+      const base = (c.fast ? SPEED.fast : SPEED.base) * mul * underwaterSpeedMul(this.depth);
       const nf = mag > 1 ? fwd / mag : fwd;
       const ns = mag > 1 ? str / mag : str;
-      const fSpeed = nf * base * (nf < 0 ? SPEED.backFactor : 1);
+      const fSpeed = nf * base;
       const sSpeed = ns * base;
-      // 수중이거나 수면에서 아래를 크게 내려다보면 피치 포함 3D 이동
-      const use3d = !atSurface || (nf > 0 && sp > 0.55);
+      // 카메라 기준 4방향. 수면에서는 수평 이동만, 수중에서 앞으로 갈 때만 카메라 피치를 반영
+      const use3d = !atSurface && nf > 0;
       const hx = -sy;
       const hz = -cy;
       if (use3d) {

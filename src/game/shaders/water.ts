@@ -3,6 +3,7 @@
  */
 import { DoubleSide, ShaderMaterial, UniformsLib, UniformsUtils } from 'three';
 import { MAX_WAVES } from '@/src/game/ocean/gerstner';
+import { waveFactorGlsl } from '@/src/weather/waveParams';
 import { fogGlsl, noiseGlsl } from './common';
 import { shared } from './uniforms';
 
@@ -11,9 +12,11 @@ const vertex = /* glsl */ `
 uniform float uTime;
 uniform vec3 uWaves[MAX_WAVES];   // dx, dz, k
 uniform float uWaveA[MAX_WAVES];
-uniform float uWaveC[MAX_WAVES];
+uniform float uWaveQ[MAX_WAVES];
 uniform float uPhase[MAX_WAVES];
 uniform int uWaveCount;
+uniform vec2 uWaveAnchor;
+uniform float uChopCap;
 uniform sampler2D uFieldTex;
 uniform vec2 uFieldOrigin;
 uniform float uFieldSize;
@@ -26,6 +29,7 @@ varying float vJac;
 varying float vCoast;
 varying float vDepthM;
 varying float vHeight;
+${waveFactorGlsl}
 
 vec2 fieldAt(vec2 xz) {
   vec2 uv = (xz - uFieldOrigin) / uFieldSize;
@@ -39,7 +43,9 @@ void main() {
   vec2 field = fieldAt(xz);
   vCoast = field.r;
   vDepthM = field.g * 11000.0;
-  float damp = smoothstep(0.0, 40.0, field.r);
+  // 최종 진폭 = 날씨 파고 × 해안 계수 × 공간 변화(세트파). CPU(gerstner.ts)와 같은 식
+  float damp = coastFactor(field.r) * setFactor(xz);
+  float steep = coastSteepness(field.r);
 
   float edge = 1.0;
 #ifdef NEAR
@@ -58,16 +64,17 @@ void main() {
     if (i >= COUNT) break;
     vec3 w = uWaves[i];
     float a = uWaveA[i] * damp * (i >= 2 ? edge : 1.0);
-    float f = w.z * (w.x * xz.x + w.y * xz.y) - uWaveC[i] * uTime + uPhase[i];
+    float q = min(uChopCap, uWaveQ[i] * steep);
+    float f = w.z * (w.x * (xz.x - uWaveAnchor.x) + w.y * (xz.y - uWaveAnchor.y)) + uPhase[i];
     float s = sin(f);
     float c = cos(f);
-    disp.x += w.x * a * c;
+    disp.x += w.x * q * a * c;
     disp.y += a * s;
-    disp.z += w.y * a * c;
+    disp.z += w.y * q * a * c;
     float ka = w.z * a;
-    sxx += w.x * w.x * ka * s;
-    szz += w.y * w.y * ka * s;
-    sxz += w.x * w.y * ka * s;
+    sxx += w.x * w.x * q * ka * s;
+    szz += w.y * w.y * q * ka * s;
+    sxz += w.x * w.y * q * ka * s;
     nx += w.x * ka * c;
     nz += w.y * ka * c;
   }
@@ -96,6 +103,10 @@ uniform vec2 uNoiseOffset;
 uniform float uUnderwater;
 uniform vec3 uUwFogColor;
 uniform float uUwFogDensity;
+uniform float uFoamThreshold;
+uniform float uMaxHeight;
+uniform float uRain;
+uniform float uCloud;
 
 varying vec3 vWorld;
 varying vec3 vNormal;
@@ -124,6 +135,25 @@ void main() {
   vec2 g2 = vnoiseGrad(p * 0.37 - uTime * vec2(0.17, -0.27));
   vec3 N = normalize(vNormal + vec3(g1.x * 0.12 + g2.x * 0.07, 0.0, g1.y * 0.12 + g2.y * 0.07) * detailFade);
 
+  // 빗방울 링: 셀마다 무작위 위치에서 퍼지는 고리(가까운 곳만)
+  if (uRain > 0.01 && dist < 70.0) {
+    vec2 rp = p * 2.5;
+    vec2 rippleN = vec2(0.0);
+    for (int L = 0; L < 2; L++) {
+      vec2 q = rp + float(L) * 17.3;
+      vec2 cell = floor(q);
+      vec2 f = fract(q);
+      float h = hash12(cell + float(L) * 3.1);
+      float t = fract(uTime * (0.9 + h * 0.6) + h * 7.0);
+      vec2 c = vec2(0.25 + 0.5 * hash12(cell + 1.7), 0.25 + 0.5 * hash12(cell + 9.2));
+      vec2 d = f - c;
+      float r = length(d);
+      float ring = sin((r - t * 0.45) * 40.0) * smoothstep(0.08, 0.0, abs(r - t * 0.45)) * (1.0 - t);
+      rippleN += (d / max(r, 1e-3)) * ring * step(h, 0.2 + uRain * 0.4);
+    }
+    N = normalize(N + vec3(rippleN.x, 0.0, rippleN.y) * 0.15 * uRain * (1.0 - smoothstep(15.0, 50.0, dist)));
+  }
+
   vec3 col;
   if (gl_FrontFacing || uUnderwater < 0.5) {
     // 수면 위 카메라가 파도 뒷면을 보는 경우에도 위쪽 수면처럼 칠한다
@@ -135,10 +165,13 @@ void main() {
     R.y = abs(R.y);
     float sunAmt = uSunIntensity;
     vec3 refl = skyColor(R);
+    // 흐릴수록 반사가 회색빛
+    refl = mix(refl, vec3(dot(refl, vec3(0.299, 0.587, 0.114))) * 0.85, uCloud * 0.6);
     // 밤: 달빛 반사
-    float moon = pow(max(dot(R, normalize(vec3(-uSunDir.x, 0.45, -uSunDir.z))), 0.0), 300.0) * uNight * 1.5;
-    float spec = pow(max(dot(R, uSunDir), 0.0), 720.0) * sunAmt * 18.0;
-    float specWide = pow(max(dot(R, uSunDir), 0.0), 64.0) * sunAmt * 0.25;
+    float moon = pow(max(dot(R, normalize(vec3(-uSunDir.x, 0.45, -uSunDir.z))), 0.0), 300.0) * uNight * 1.5 * (1.0 - uCloud);
+    float sunVis = 1.0 - uCloud * 0.85;
+    float spec = pow(max(dot(R, uSunDir), 0.0), 720.0) * sunAmt * 18.0 * sunVis;
+    float specWide = pow(max(dot(R, uSunDir), 0.0), 64.0) * sunAmt * 0.25 * sunVis;
 
     // 굴절/물색: 해안이 가깝고 얕을수록 얕은 색
     float shallow = (1.0 - smoothstep(0.0, 260.0, vCoast)) * (1.0 - smoothstep(4.0, 120.0, vDepthM));
@@ -156,13 +189,21 @@ void main() {
     // 포말: 파도 마루(Jacobian) + 해안 띠
     float n1 = vnoise(p * 0.5 + uTime * 0.2);
     float n2 = vnoise(p * 0.12 - uTime * 0.05);
-    float crestFoam = smoothstep(0.35, 0.15, vJac) * smoothstep(0.45, 0.75, n1);
+    // 마루 포말: 바람이 셀수록 임계값이 올라가 흰 파도가 많아진다
+    float crestFoam = smoothstep(uFoamThreshold, uFoamThreshold - 0.2, vJac) * smoothstep(0.45, 0.75, n1);
     float coastFoam = 0.0;
+    // 쇄파대(60u 이내): 해안과 평행하게 밀려오는 흰 줄, 파고가 클수록 진하고 넓게
+    if (vCoast < 60.0 && vCoast > 0.0) {
+      float rough = smoothstep(0.2, 2.0, uMaxHeight);
+      float nb = vnoise(p * 0.35 + uTime * vec2(0.1, -0.08));
+      float breaker = smoothstep(0.9, 0.99, sin(vCoast * 0.22 - uTime * 0.9) * 0.5 + 0.5);
+      coastFoam = breaker * smoothstep(0.4, 0.7, nb) * (1.0 - smoothstep(20.0, 60.0, vCoast)) * (0.25 + 0.75 * rough);
+    }
     if (vCoast < 25.0) {
       float n3 = vnoise(p * 1.3 + uTime * vec2(0.4, -0.3));
       float band = sin(vCoast * 0.9 - uTime * 1.4) * 0.5 + 0.5;
       float edgeFade = 1.0 - smoothstep(2.0, 22.0, vCoast);
-      coastFoam = smoothstep(0.82, 0.97, band) * smoothstep(0.35, 0.7, n2 * 0.6 + n3 * 0.6) * edgeFade;
+      coastFoam = max(coastFoam, smoothstep(0.82, 0.97, band) * smoothstep(0.35, 0.7, n2 * 0.6 + n3 * 0.6) * edgeFade);
       coastFoam = max(coastFoam, (1.0 - smoothstep(0.0, 2.5, vCoast)) * smoothstep(0.5, 0.85, n3) * 0.8);
     }
     float foam = clamp(crestFoam * (1.0 - detailFade * 0.0) + coastFoam, 0.0, 1.0);
@@ -193,7 +234,7 @@ void main() {
 }
 `;
 
-export function createWaterMaterial(kind: 'near' | 'horizon', halfSize: number, maxHeight: number): ShaderMaterial {
+export function createWaterMaterial(kind: 'near' | 'horizon', halfSize: number): ShaderMaterial {
   const m = new ShaderMaterial({
     uniforms: {
       ...UniformsUtils.clone(UniformsLib.common),
@@ -213,15 +254,21 @@ export function createWaterMaterial(kind: 'near' | 'horizon', halfSize: number, 
       uUwFogDensity: shared.uUwFogDensity,
       uWaves: shared.uWaves,
       uWaveA: shared.uWaveA,
-      uWaveC: shared.uWaveC,
+      uWaveQ: shared.uWaveQ,
       uPhase: shared.uPhase,
       uWaveCount: shared.uWaveCount,
+      uWaveAnchor: shared.uWaveAnchor,
+      uSetPhase: shared.uSetPhase,
+      uChopCap: shared.uChopCap,
+      uFoamThreshold: shared.uFoamThreshold,
+      uRain: shared.uRain,
+      uCloud: shared.uCloud,
       uNoiseOffset: shared.uNoiseOffset,
       uFieldTex: shared.uFieldTex,
       uFieldOrigin: shared.uFieldOrigin,
       uFieldSize: shared.uFieldSize,
       uHalfSize: { value: halfSize },
-      uMaxHeight: { value: maxHeight },
+      uMaxHeight: shared.uMaxHeight,
     },
     vertexShader: vertex,
     fragmentShader: fragment,

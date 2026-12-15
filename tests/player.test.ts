@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PlayerController, Stroke, type PlayerEvent, type WorldQuery } from '@/src/game/player/PlayerController';
+import { PlayerController, Stroke, underwaterSpeedMul, type PlayerEvent, type WorldQuery } from '@/src/game/player/PlayerController';
 import type { ControlFrame } from '@/src/input/state';
 import type { WorldSample } from '@/src/world/WorldData';
 
@@ -62,12 +62,25 @@ describe('PlayerController', () => {
     expect(pc.stroke).toBe(Stroke.Tread);
   });
 
-  it('Shift는 16, 후진은 40%', () => {
+  it('Shift는 16, 뒤(카메라 쪽)도 같은 속도, 대각선은 정규화', () => {
     const pc = new PlayerController(() => ({ lon: 0, lat: 0 }));
     for (let i = 0; i < 400; i++) pc.update(DT, ctrl({ forward: 1, fast: true }), openSea, flat);
     expect(Math.hypot(pc.vel.x, pc.vel.z)).toBeCloseTo(16, 0);
     for (let i = 0; i < 400; i++) pc.update(DT, ctrl({ forward: -1 }), openSea, flat);
-    expect(Math.hypot(pc.vel.x, pc.vel.z)).toBeCloseTo(2.4, 1);
+    expect(Math.hypot(pc.vel.x, pc.vel.z)).toBeCloseTo(6, 1);
+    expect(pc.vel.z).toBeGreaterThan(0); // yaw 0에서 뒤 = 남쪽(+Z, 카메라 쪽)
+    // 몸은 이동 방향(카메라 쪽)을 향한다
+    expect(Math.abs(Math.abs(pc.heading) - Math.PI)).toBeLessThan(0.01);
+    for (let i = 0; i < 400; i++) pc.update(DT, ctrl({ forward: 1, strafe: 1 }), openSea, flat);
+    expect(Math.hypot(pc.vel.x, pc.vel.z)).toBeCloseTo(6, 1);
+  });
+
+  it('수중 속도 보너스: 깊이 2 이상 ×1.3, 수면은 그대로, 경계에서 연속', () => {
+    expect(underwaterSpeedMul(0.25)).toBe(1);
+    expect(underwaterSpeedMul(0)).toBe(1);
+    expect(underwaterSpeedMul(2)).toBeCloseTo(1.3);
+    expect(underwaterSpeedMul(50)).toBeCloseTo(1.3);
+    for (let d = 0; d < 3; d += 0.01) expect(Math.abs(underwaterSpeedMul(d + 0.01) - underwaterSpeedMul(d))).toBeLessThan(0.005);
   });
 
   it('육지 밀어내기: 해안으로 돌진해도 육지에 들어가지 않고 해안을 따라 미끄러진다', () => {

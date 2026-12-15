@@ -57,6 +57,8 @@ export function CameraRig() {
       const p = player.pos;
       let yaw = input.yaw;
       let pitch = input.pitch;
+      // 휠/핀치 목표 거리로 부드럽게
+      input.camDist = damp(input.camDist, input.camDistTarget, 10, dt);
       let dist = input.camDist;
       if (screen !== 'playing') {
         // 시작 화면: 수면 근처에서 천천히 회전

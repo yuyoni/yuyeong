@@ -1,7 +1,8 @@
 export const DEG = 1000;
 export const REBASE_DIST = 1500;
 export const LAT_LIMIT = 78;
-export const SPEED = { base: 6, fast: 16, cruise: 140, backFactor: 0.4, buoyancy: 0.8 };
+/** 이동 속도(u/s). underwaterMul: 수중(깊이 0~2에서 smoothstep) 기본/빠르게 배율 */
+export const SPEED = { base: 6, fast: 16, cruise: 140, buoyancy: 0.8, underwaterMul: 1.3 };
 export const ACCEL = { k: 3, stopK: 2 };
 export const CRUISE = { maxDepth: 3, coastStopUnits: 30 };
 export const PLAYER = { radius: 0.6, maxAboveSurface: 2, jumpAboveSurface: 4, seabedClearance: 1.2 };

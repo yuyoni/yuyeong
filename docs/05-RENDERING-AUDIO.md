@@ -39,25 +39,23 @@
 
 ## 4. 수면 (`ocean/`)
 
-### 4.1 Gerstner 파도 (`gerstner.ts`, CPU와 GPU가 같은 파라미터 사용)
-```ts
-interface Wave { dirDeg: number; wavelength: number; steepness: number; speedMul: number }
-export const WAVES: Wave[] = [
-  { dirDeg:  20, wavelength: 60,  steepness: 0.18, speedMul: 1.0 },
-  { dirDeg: -15, wavelength: 31,  steepness: 0.16, speedMul: 1.0 },
-  { dirDeg:  65, wavelength: 18,  steepness: 0.14, speedMul: 1.0 },
-  { dirDeg: -50, wavelength: 11,  steepness: 0.12, speedMul: 1.0 },
-  { dirDeg:  35, wavelength: 6.5, steepness: 0.10, speedMul: 1.0 },
-  { dirDeg: -80, wavelength: 4.1, steepness: 0.08, speedMul: 1.0 },
-  { dirDeg:  10, wavelength: 2.6, steepness: 0.06, speedMul: 1.0 },
-  { dirDeg: 100, wavelength: 1.7, steepness: 0.05, speedMul: 1.0 },
-];
-// k = 2π/λ, c = sqrt(9.8/k) * speedMul, a = steepness / k
-// P.x += D.x * a * cos(k*(D·xz) - c*t); P.y += a * sin(...); P.z += D.z * a * cos(...)
-```
-- **월드 위상 연속성**: 파도 위상은 로컬 xz가 아니라 `xz + uOriginOffset`으로 계산한다. `uOriginOffset`은 rebase 누적 이동량을 1000으로 모듈러한 값으로, rebase 때 파도가 튀지 않게 한다. 모든 파장이 1000의 약수가 아니므로 정확히 맞추려면 각 파도 위상을 rebase 때 CPU에서 `phase += k*(D·Δ)`로 누적해서 uniform 배열 `uPhase[i]`로 넘긴다(**이 방식을 쓴다**).
-- 해안 감쇠: 해안 근처(coastUnits < 40)에서는 파고를 `smoothstep(0, 40, coastUnits)`로 줄이고, 대신 4.3의 포말을 늘린다.
-- CPU: `waveHeight(x, z, t)`를 고정점 반복 2회로 근사한다(Gerstner는 수평 변위가 있어서). 플레이어 bob, 카메라 수면 판정, 수중 여부 판정에 쓴다.
+### 4.1 Gerstner 파도 (`ocean/gerstner.ts` + `weather/waveParams.ts`, CPU와 GPU가 같은 함수 사용)
+파도 세트는 고정 표가 아니라 **날씨(11절)에서 매 프레임 생성**한다(`buildWaves`, 순수 함수 + 테스트).
+- 수직 1u = 1m. 진폭 합 = `Hs × 0.6`(무작위 위상 합성에서 골~마루가 대략 Hs), Hs는 0.2~6m로 클램프.
+- **너울** 4개: 파향 기준 ±25° 흩뿌림, 기본 파장 `λ = 9.81 × T² / (2π) × 0.35`를 10~120u로 클램프(×1, 0.78, 0.62, 1.22).
+- **풍랑** 4개: 풍향 기준(0, -20, +25, +40°), 짧은 파장(2~9u, 풍속 비례). 풍랑이 차지하는 진폭 비율은 풍속 비례(12~60%).
+- 파도 하나의 기울기 `k·a ≤ 0.13`(넘치면 가장 큰 너울로 보냄), 수평 변위 합 `Σ Q·k·a ≤ 0.85`(접힘 방지).
+- 배치 순서(중요도): 너울0, 너울1, 풍랑0, 너울2, 풍랑1, 풍랑2, 너울3, 풍랑3. 낮은 프리셋은 앞쪽만, 수평선 링은 앞 2개(큰 너울)만 쓴다.
+- k = 2π/λ, ω = sqrt(g·k).
+  `f = k·(D·(xz − anchor)) + phase[i]`, `P.xz += D·Q·a·cos f`, `P.y += a·sin f`.
+- **최종 진폭 = 날씨 파고 × 해안 계수 × 공간 변화 계수** (GLSL은 `waveFactorGlsl`로 같은 식을 삽입):
+  - 해안 계수(LocalField coastUnits): 외해(> 400u) 1.0 → 400~60u에서 1.0→0.55(섬 그늘·만·해협 안쪽이 잔잔) → 60~0u에서 0.55→0.75(쇄파). 같은 구간에서 수평 변위(가파름) ×1.0→1.6, 포말 증가. 육지 쪽 15u에서 0.
+  - 공간 변화 계수: 파장 약 330~530u의 저주파 사인 3개를 시간에 따라 흘려 0.75~1.25로 변조("세트파").
+- **위상**: `WavePhaseTracker`
+  - 매 프레임 `phase -= ω·dt`로 적분하고, 기준점(anchor = 플레이어)이나 rebase로 좌표가 Δ 움직이면 `phase += k·(D·Δ)`로 누적한다(rebase 위상 누적 방식 유지). 날씨로 파장·방향이 바뀌어도 화면 근처 파도가 튀지 않는다.
+  - 파라미터가 안정적일 때는 절대 시각 목표 `k·(D·전역좌표) − ω·(Date.now()/1000)`로 천천히(0.4/s) 수렴한다. 같은 곳의 다른 플레이어와 같은 파도가 된다.
+- 마루 포말 Jacobian 임계값은 0.35, 풍속 10m/s 이상이면 높아진다(최대 0.65, 흰 파도 증가).
+- CPU: `waveHeight(x, z)`를 고정점 반복 2회로 근사한다(Gerstner는 수평 변위가 있어서). 플레이어 bob, 카메라 수면 판정, 수중 여부 판정에 쓴다.
 
 ### 4.2 메시
 - `OceanSurface`: 300u × 300u 평면을 카메라 xz에 **그리드 간격 단위로 스냅**해서 따라가게 한다(스냅하지 않으면 정점이 미끄러져 보인다). 프리셋별 해상도.
@@ -123,6 +121,8 @@ export const WAVES: Wave[] = [
 - **수면 경계 처리**: 카메라와 플레이어가 수면을 사이에 두면(한쪽 위, 한쪽 아래) 화면이 반반 갈리는 게 어색하다. 플레이어가 수중이면 카메라 y를 `waveHeight - 0.3` 이하로, 수면 위면 `waveHeight + 0.3` 이상으로 클램프한다. 수면에서 헤엄칠 때는 수면 위 시점을 유지한다.
 - 지형 충돌: 카메라가 해저나 육지 아래로 내려가면 거리를 줄인다(샘플러 사용).
 - 흔들림(bob): 수면에서 파도 높이 변화의 30%를 반영한다("흔들림 줄이기"면 0).
+- 휠/핀치는 목표 거리만 바꾸고, 실제 거리는 `damp(λ=10)`로 따라간다.
+- 좌클릭 드래그로 yaw/pitch를 바꾸며, 놓아도 그 방향을 유지한다(자동 복귀 없음).
 
 ## 9. 사운드 (`audio/`)
 
@@ -152,6 +152,16 @@ export const WAVES: Wave[] = [
 | **물살 타기 루프** | 핑크 노이즈 → Bandpass 1.2kHz(Q 1.5) + 바람 증폭 |
 | **UI 뽁** | 거품 방울 레시피, 볼륨 0.15 |
 
+### 9.2.1 날씨 연동
+| 소리 | 연동 |
+|---|---|
+| 먼바다 파도 | 볼륨 `0.3 + 0.7·smoothstep(0.3, 4.5, Hs)`, 로우패스 cutoff `450 + 1350·(같은 값)`Hz. 잔잔하면 작고 부드럽게, 거칠면 크고 밝게 |
+| 해안 쇄파 | `smoothstep(400, 20, coastUnits) × (0.45 + 0.55·거칠기)` |
+| 바람 | `smoothstep(0.5, 15, 풍속)`: 0 → 거의 무음, 15m/s 이상 최대. 중심 주파수 400→900Hz |
+| 비 | 수면 위: 화이트 노이즈 Highpass 2kHz + 랜덤 빗방울 틱(밴드패스 3~7kHz 클릭). 수중: Lowpass 400Hz로 아주 작게 |
+| 천둥 | 번개 후 1~3초 지연, 브라운 노이즈 Lowpass 120Hz 버스트(3초) + 핑크 400Hz. 폭풍일 때 10~30초 간격 |
+- 마스터 로우패스는 2단(24dB/oct)으로 수중에서 확실히 먹먹하게 한다.
+
 ### 9.3 수면 경계 전환
 - 수중 진입: `surfaceBus` 볼륨을 0.3초 안에 0으로, `underwaterBus`는 0.3초 안에 1로. 동시에 마스터 체인의 Lowpass를 20kHz → 900Hz로 0.25초 스윕하고, 첨벙과 "웅"을 재생한다.
 - 수면 복귀: 반대로 전환하고 "푸하" 호흡음(노이즈 Bandpass 1kHz, 0.4초)을 낸다.
@@ -163,6 +173,15 @@ export const WAVES: Wave[] = [
   ```
 - 있는 항목만 합성음을 대체한다. 없거나 로드에 실패하면 합성음을 그대로 쓴다.
 - README에 "Freesound에서 CC0 라이선스로 `ocean waves`, `underwater ambience`, `splash` 검색 → ogg 변환 후 넣기" 안내를 쓴다. **레포에는 오디오 파일을 포함하지 않는다.**
+
+## 11. 날씨 (`src/weather/`, `game/weather/`)
+- `randomWeather.ts`(순수 함수 + 테스트): 5° 셀 × UTC 2시간 블록, `hash(cellX, cellY, block)` → mulberry32, 상태 확률표와 위도 보정, 주변 4셀 bilinear, 블록 경계 90초 보간. 01 문서 F12의 표를 따른다.
+- `WeatherSystem`: 1초마다 목표값(자동이면 `weatherAt(위경도, Date.now())`, 고정이면 상태별 중간값)을 계산하고, 실제 값은 매 프레임 damp(λ=0.4, 고정 날씨 전환이 약 8초에 걸쳐 부드럽게).
+- 연출:
+  - 구름량: Sky 탁도 `6 + 8·cloud`, Sky 구름 덮임 `0.15 + 0.8·cloud`, 하늘/반사색을 회색으로(`cloud × 0.8`), 햇빛 `× (1 − 0.7·cloud)`, 수면 반사 회색빛·태양 반짝임 감소. 55%부터 `OvercastDome`(회색 구름층, 95%에서 거의 불투명), 60% 이상이면 별 숨김, 달 반사도 구름만큼 감소.
+  - 비: 카메라 주변 26u 상자 빗줄기(셰이더로 위치 계산, 수면 위에서만, 밤에는 어둡게), 수면 빗방울 링 노멀(가까운 곳), 안개 밀도 `× (1 + 0.8·cloud + 3·rain)`.
+  - 폭풍: 번개 플래시(하늘·조명·구름층 순간 증가, 두 번 번쩍 0.5초).
+  - 흐림·비·폭풍이면 수중 안개색 `× (1 − 0.45·cloud)`.
 
 ## 10. 성능 체크리스트
 - 머티리얼과 지오메트리 공유: 원격 아바타 24명이 같은 지오메트리와 머티리얼 인스턴스를 공유한다(색만 uniform/instance color).

@@ -10,7 +10,10 @@ export const input = {
   /** 카메라 */
   yaw: 0,
   pitch: 0.18,
+  /** 실제 카메라 거리(CameraRig가 목표값으로 damp) */
   camDist: CAMERA.defaultDist,
+  /** 휠/핀치가 바꾸는 목표 거리 */
+  camDistTarget: CAMERA.defaultDist,
   /** 터치 조이스틱(-1..1), 버튼 */
   touchMove: { x: 0, y: 0 },
   touchUp: false,

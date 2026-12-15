@@ -4,6 +4,9 @@ import { STORAGE_KEYS, storage } from '@/src/lib/storage';
 
 export type GraphicsSetting = 'auto' | 'low' | 'medium' | 'high';
 export type SkyMode = 'real' | 'day' | 'sunset' | 'night';
+/** 날씨: 자동(결정적 랜덤) 또는 고정 */
+export type WeatherSetting = 'auto' | 'clear' | 'cloudy' | 'rain' | 'storm';
+export const WEATHER_SETTINGS: WeatherSetting[] = ['auto', 'clear', 'cloudy', 'rain', 'storm'];
 
 export interface Settings {
   graphics: GraphicsSetting;
@@ -12,8 +15,8 @@ export interface Settings {
   volSfx: number;
   mouseSens: number;
   invertY: boolean;
-  pointerLock: boolean;
   sky: SkyMode;
+  weather: WeatherSetting;
   reduceMotion: boolean;
 }
 
@@ -24,8 +27,8 @@ export const DEFAULT_SETTINGS: Settings = {
   volSfx: 80,
   mouseSens: 50,
   invertY: false,
-  pointerLock: false,
   sky: 'real',
+  weather: 'auto',
   reduceMotion: false,
 };
 
@@ -46,12 +49,12 @@ export function sanitizeSettings(raw: unknown): Settings {
   };
   if (GRAPHICS.includes(r.graphics as GraphicsSetting)) s.graphics = r.graphics as GraphicsSetting;
   if (SKIES.includes(r.sky as SkyMode)) s.sky = r.sky as SkyMode;
+  if (WEATHER_SETTINGS.includes(r.weather as WeatherSetting)) s.weather = r.weather as WeatherSetting;
   num('volMaster', 0, 100);
   num('volAmbient', 0, 100);
   num('volSfx', 0, 100);
   num('mouseSens', 1, 100);
   bool('invertY');
-  bool('pointerLock');
   bool('reduceMotion');
   return s;
 }

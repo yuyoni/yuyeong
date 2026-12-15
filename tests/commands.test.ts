@@ -15,3 +15,11 @@ describe('parseCommand', () => {
     expect(parseCommand('/speed -1')?.kind).toBe('error');
   });
 });
+
+describe('weather 명령', () => {
+  it('/weather 모드 파싱', () => {
+    expect(parseCommand('/weather storm')).toEqual({ kind: 'weather', mode: 'storm' });
+    expect(parseCommand('/weather auto')).toEqual({ kind: 'weather', mode: 'auto' });
+    expect(parseCommand('/weather snow')?.kind).toBe('error');
+  });
+});

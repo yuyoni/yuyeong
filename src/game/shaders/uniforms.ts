@@ -3,7 +3,7 @@
  */
 import { Color, DataTexture, HalfFloatType, LinearFilter, RGFormat, Vector2, Vector3, ClampToEdgeWrapping } from 'three';
 import { DataUtils } from 'three';
-import { MAX_WAVES, WAVE_PARAMS } from '@/src/game/ocean/gerstner';
+import { MAX_WAVES } from '@/src/game/ocean/gerstner';
 
 const emptyField = (() => {
   const d = new Uint16Array(2 * 2 * 2);
@@ -45,12 +45,26 @@ export const shared = {
   uUwFogDensity: { value: 0.018 },
   /** 카메라 수심(+수중) */
   uCamDepth: { value: 0 },
-  /** 파도 */
-  uWaves: { value: WAVE_PARAMS.map((w) => new Vector3(w.dx, w.dz, w.k)) },
-  uWaveA: { value: WAVE_PARAMS.map((w) => w.a) },
-  uWaveC: { value: WAVE_PARAMS.map((w) => w.c) },
+  /** 파도(날씨에서 매 프레임 갱신): dx, dz, k */
+  uWaves: { value: Array.from({ length: MAX_WAVES }, () => new Vector3(1, 0, 0.1)) },
+  uWaveA: { value: new Array<number>(MAX_WAVES).fill(0) },
+  /** Gerstner 수평 변위 배율 */
+  uWaveQ: { value: new Array<number>(MAX_WAVES).fill(1) },
   uPhase: { value: new Array<number>(MAX_WAVES).fill(0) },
   uWaveCount: { value: 6 },
+  /** 위상 기준점(로컬) */
+  uWaveAnchor: { value: new Vector2(0, 0) },
+  /** 세트파 위상 3개 */
+  uSetPhase: { value: new Vector3(0, 0, 0) },
+  uChopCap: { value: 1 },
+  /** 진폭 합(높이 정규화) */
+  uMaxHeight: { value: 1 },
+  /** 마루 포말 Jacobian 임계값(바람이 세면 올라감) */
+  uFoamThreshold: { value: 0.35 },
+  /** 날씨: 비 0..1, 구름 0..1, 번개 플래시 0..1 */
+  uRain: { value: 0 },
+  uCloud: { value: 0 },
+  uLightning: { value: 0 },
   /** rebase 누적 이동량 mod 25600 (노이즈 연속성) */
   uNoiseOffset: { value: new Vector2(0, 0) },
   /** 지리 좌표 기반 코스틱 UV 오프셋 */

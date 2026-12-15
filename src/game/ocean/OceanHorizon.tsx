@@ -4,7 +4,6 @@ import { useEffect, useMemo, useRef } from 'react';
 import { BufferAttribute, BufferGeometry, type Mesh } from 'three';
 import { ORDER, registerSystem } from '@/src/game/systems';
 import { createWaterMaterial } from '@/src/game/shaders/water';
-import { MAX_HEIGHT } from './gerstner';
 import { OCEAN_SIZE, oceanCenter } from './OceanSurface';
 
 const RADIAL = 64;
@@ -50,7 +49,7 @@ function buildRing(): BufferGeometry {
 export function OceanHorizon() {
   const ref = useRef<Mesh>(null);
   const geom = useMemo(() => buildRing(), []);
-  const mat = useMemo(() => createWaterMaterial('horizon', OCEAN_SIZE / 2, MAX_HEIGHT), []);
+  const mat = useMemo(() => createWaterMaterial('horizon', OCEAN_SIZE / 2), []);
   useEffect(
     () => () => {
       geom.dispose();

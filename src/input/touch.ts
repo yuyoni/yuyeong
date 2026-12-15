@@ -52,7 +52,7 @@ export function attachTouch(el: HTMLElement): () => void {
     el.setPointerCapture?.(e.pointerId);
     if (pts.size === 2) {
       pinchStartPx = spread();
-      pinchStartDist = input.camDist;
+      pinchStartDist = input.camDistTarget;
     }
   };
   const onMove = (e: PointerEvent) => {
@@ -63,7 +63,7 @@ export function attachTouch(el: HTMLElement): () => void {
     p.x = e.clientX;
     p.y = e.clientY;
     if (pts.size === 1) rotateCamera(dx, dy, 1.6);
-    else if (pts.size === 2) input.camDist = pinchDistance(pinchStartDist, pinchStartPx, spread());
+    else if (pts.size === 2) input.camDistTarget = pinchDistance(pinchStartDist, pinchStartPx, spread());
     input.lastActivity = performance.now();
   };
   const onUp = (e: PointerEvent) => {

@@ -6,7 +6,6 @@ import { ORDER, registerSystem } from '@/src/game/systems';
 import { PRESETS, useQuality } from '@/src/game/quality';
 import { createWaterMaterial } from '@/src/game/shaders/water';
 import { player } from '@/src/game/player/playerState';
-import { MAX_HEIGHT } from './gerstner';
 import { installOcean, updateOcean } from './oceanRuntime';
 
 export const OCEAN_SIZE = 300;
@@ -21,7 +20,7 @@ export function OceanSurface() {
     g.rotateX(-Math.PI / 2);
     return g;
   }, [grid]);
-  const mat = useMemo(() => createWaterMaterial('near', OCEAN_SIZE / 2, MAX_HEIGHT), []);
+  const mat = useMemo(() => createWaterMaterial('near', OCEAN_SIZE / 2), []);
 
   useEffect(() => () => geom.dispose(), [geom]);
   useEffect(() => () => mat.dispose(), [mat]);

@@ -36,13 +36,20 @@ const C = {
   sunLow: new Color('#FF9E5E'),
   moon: new Color('#8FA8D8'),
   ground: new Color('#0B2230'),
+  overZenith: new Color('#7D8790'),
+  overHorizon: new Color('#A7AEB4'),
+  flash: new Color('#C8D2FF'),
 };
+const tmpG = new Color();
 const tmpA = new Color();
 const tmpB = new Color();
 
-function configureSky(sky: Sky, elevationSin: number) {
+function configureSky(sky: Sky, elevationSin: number, cloud = 0) {
   const u = sky.material.uniforms;
-  u.turbidity.value = 6;
+  // 구름량 → 탁도 증가, 구름 레이어 덮임
+  u.turbidity.value = 6 + 8 * cloud;
+  if (u.cloudCoverage) u.cloudCoverage.value = 0.15 + 0.8 * cloud;
+  if (u.cloudDensity) u.cloudDensity.value = 0.35 + 0.5 * cloud;
   u.rayleigh.value = 1.2 + (1 - Math.max(0, elevationSin)) * 1.5;
   u.mieCoefficient.value = 0.005;
   u.mieDirectionalG.value = 0.8;
@@ -100,27 +107,41 @@ export function SkyDome() {
       sky.position.copy(cam.position);
       sky.material.uniforms.sunPosition.value.set(d.x, d.y, d.z);
       if (sky.material.uniforms.time) sky.material.uniforms.time.value = shared.uTime.value;
-      configureSky(sky, d.y);
+      const cloud = shared.uCloud.value;
+      const flash = shared.uLightning.value;
+      configureSky(sky, d.y, cloud);
       const stars = starsRef.current;
       if (stars) {
         stars.position.copy(cam.position);
-        stars.visible = skyState.night > 0.05 && shared.uUnderwater.value < 0.5;
+        stars.visible = skyState.night > 0.05 && shared.uUnderwater.value < 0.5 && cloud < 0.6;
       }
       sky.visible = shared.uUnderwater.value < 0.5;
 
       // 하늘색(반사/안개용)
       tmpA.copy(C.dayZenith).lerp(C.setZenith, dusk).lerp(C.nightZenith, skyState.night);
       tmpB.copy(C.dayHorizon).lerp(C.setHorizon, dusk).lerp(C.nightHorizon, skyState.night);
+      // 흐림: 회색으로(밝기는 낮/밤에 맞춤), 번개 순간 밝게
+      const lightAmt = 0.15 + 0.85 * skyState.sunIntensity;
+      const over = cloud * 0.8;
+      tmpA.lerp(tmpG.copy(C.overZenith).multiplyScalar(lightAmt), over);
+      tmpB.lerp(tmpG.copy(C.overHorizon).multiplyScalar(lightAmt), over);
+      if (flash > 0) {
+        tmpA.lerp(C.flash, flash * 0.7);
+        tmpB.lerp(C.flash, flash * 0.7);
+      }
       shared.uSkyZenith.value.copy(tmpA);
       shared.uSkyHorizon.value.copy(tmpB);
       shared.uSunDir.value.set(d.x, Math.max(d.y, -0.2), d.z).normalize();
       shared.uSunColor.value.copy(C.sunLow).lerp(C.sunHigh, smoothstep(0, 20 * DEG, el));
-      shared.uSunIntensity.value = skyState.sunIntensity;
+      // 구름이 햇빛을 가린다
+      const sunVis = 1 - 0.7 * cloud;
+      shared.uSunIntensity.value = skyState.sunIntensity * sunVis;
       shared.uNight.value = skyState.night;
 
       // 수면 위 안개 값(수중 블렌드는 UnderwaterFog에서)
       shared.uFogColor.value.copy(tmpB);
-      shared.uFogDensity.value = 0.00018;
+      // 비/흐림이면 시야 감소
+      shared.uFogDensity.value = 0.00018 * (1 + 0.8 * cloud + 3 * shared.uRain.value);
 
       // 조명
       const sun = sunRef.current;
@@ -131,7 +152,7 @@ export function SkyDome() {
           sun.position.set(-d.x * 100, Math.abs(d.y) * 100 + 30, -d.z * 100);
         } else {
           sun.color.copy(shared.uSunColor.value);
-          sun.intensity = 1.5 * skyState.sunIntensity;
+          sun.intensity = 1.5 * skyState.sunIntensity * sunVis + flash * 2.5;
           sun.position.set(d.x * 100, Math.max(d.y, 0.02) * 100, d.z * 100);
         }
       }
@@ -139,7 +160,7 @@ export function SkyDome() {
       if (hemi) {
         hemi.color.copy(tmpB).lerp(tmpA, 0.5);
         hemi.groundColor.copy(C.ground);
-        hemi.intensity = 0.15 + 0.35 * skyState.sunIntensity;
+        hemi.intensity = (0.15 + 0.35 * skyState.sunIntensity) * (1 - 0.3 * cloud) + flash * 2;
       }
 
       // 환경맵: 태양 방향이 1° 이상 바뀌면 갱신
