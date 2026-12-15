@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from 'react';
 import { CHAT } from '@/src/lib/constants';
 import { stripControl } from '@/src/lib/nickname';
 import { clearKeys } from '@/src/input/keyboard';
-import { input } from '@/src/input/state';
 import { runDebugCommand } from '@/src/game/actions';
 import { useGame } from '@/src/store/game';
 import { useNet } from '@/src/store/net';
@@ -24,6 +23,8 @@ export function ChatBox() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Enter' || open) return;
+      const p = useGame.getState().panels;
+      if (p.map || p.passport || p.settings) return;
       const t = e.target;
       if (t instanceof HTMLElement && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
       if (useGame.getState().screen !== 'playing') return;
@@ -35,12 +36,10 @@ export function ChatBox() {
   }, [open, togglePanel]);
 
   useEffect(() => {
+    // 입력 잠금/해제는 panelControl이 panels.chat을 보고 처리한다
     if (open) {
       clearKeys();
-      input.enabled = false;
       inputRef.current?.focus();
-    } else if (useGame.getState().screen === 'playing') {
-      input.enabled = true;
     }
   }, [open]);
 

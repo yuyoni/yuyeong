@@ -21,6 +21,11 @@ import { WeatherChip } from '@/src/ui/WeatherChip';
 import { wantsTouchUi } from '@/src/input/touch';
 import { DebugOverlay } from '@/src/ui/DebugOverlay';
 import { Toasts } from '@/src/ui/Toasts';
+import { WorldMap } from '@/src/ui/WorldMap';
+import { Passport } from '@/src/ui/Passport';
+import { Settings } from '@/src/ui/Settings';
+import { usePanelControl } from '@/src/ui/panelControl';
+import { usePassport } from '@/src/store/passport';
 import type { Geo } from '@/src/world/geo';
 
 const GameCanvas = dynamic(() => import('@/src/game/GameCanvas'), { ssr: false });
@@ -36,11 +41,12 @@ export default function App() {
   const setScreen = useGame((s) => s.setScreen);
   const [debug] = useState(isDebug);
   const [touchUi] = useState(wantsTouchUi);
+  usePanelControl();
 
   useEffect(() => {
     if (debug) {
       // 디버그 전용 콘솔 핸들(자동 검증용)
-      (window as unknown as Record<string, unknown>).__yy = { player, engine, input, useGame, useSettings, useQuality, cameraState, underwaterState, audio, weatherState, remotePeers };
+      (window as unknown as Record<string, unknown>).__yy = { player, engine, input, useGame, useSettings, useQuality, usePassport, cameraState, underwaterState, audio, weatherState, remotePeers };
     }
   }, [debug]);
 
@@ -70,7 +76,7 @@ export default function App() {
     await engine.world.preload(spawn, 1, (d, t) => useGame.getState().setLoadProgress(d / t));
     const sea = engine.world.findNearestSea(spawn.lon, spawn.lat);
     placeAt(sea);
-    input.enabled = true;
+    // 입력 허용은 panelControl이 screen/panels를 보고 켠다
     setScreen('playing');
   };
 
@@ -106,6 +112,13 @@ export default function App() {
           {/* 위치 패널(Phase 8)이 이 위에 들어간다 */}
           <WeatherChip />
         </div>
+      )}
+      {screen === 'playing' && (
+        <>
+          <WorldMap />
+          <Passport />
+          <Settings />
+        </>
       )}
       <Toasts />
       {debug && <DebugOverlay />}

@@ -5,6 +5,7 @@ import { useGame } from '@/src/store/game';
 import { useNet } from '@/src/store/net';
 import { player } from '@/src/game/player/playerState';
 import { Minimap } from './Minimap';
+import { IconButton } from './components/controls';
 
 const DOT: Record<string, string> = { connected: 'bg-kelp', searching: 'bg-sun anim-pulse', offline: 'bg-mist' };
 
@@ -17,22 +18,9 @@ export function shareLink(lat: number, lon: number): string {
   return url.toString();
 }
 
-function IconButton({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
-      onClick={onClick}
-      className="glass pointer-events-auto flex h-9 w-9 items-center justify-center !rounded-[10px] text-foam hover:bg-ocean/60"
-    >
-      {children}
-    </button>
-  );
-}
-
 export function TopRightBar({ compact }: { compact: boolean }) {
   const togglePanel = useGame((s) => s.togglePanel);
+  const panels = useGame((s) => s.panels);
   const pushToast = useGame((s) => s.pushToast);
   const status = useNet((s) => s.status);
   const peers = useNet((s) => s.peerCount);
@@ -56,16 +44,16 @@ export function TopRightBar({ compact }: { compact: boolean }) {
           <span className={`inline-block h-2 w-2 rounded-full ${DOT[status] ?? 'bg-mist'}`} />
           {status === 'searching' ? '주변을 찾는 중…' : `주변 ${peers}명`}
         </div>
-        <IconButton label="위치 공유" onClick={() => void share()}>
+        <IconButton label="위치 링크 복사" onClick={() => void share()}>
           <MapPin size={18} />
         </IconButton>
-        <IconButton label="세계 지도 (M)" onClick={() => togglePanel('map')}>
+        <IconButton label="세계 지도 (M)" active={panels.map} onClick={() => togglePanel('map')}>
           <MapIcon size={18} />
         </IconButton>
-        <IconButton label="여권 (P)" onClick={() => togglePanel('passport')}>
+        <IconButton label="여권 (P)" active={panels.passport} onClick={() => togglePanel('passport')}>
           <Stamp size={18} />
         </IconButton>
-        <IconButton label="설정 (Esc)" onClick={() => togglePanel('settings')}>
+        <IconButton label="설정 (Esc)" active={panels.settings} onClick={() => togglePanel('settings')}>
           <Settings size={18} />
         </IconButton>
       </div>

@@ -14,6 +14,7 @@ import { SpeedLines } from './fx/SpeedLines';
 import { WeatherSystem } from './weather/WeatherSystem';
 import { AudioSystem } from '@/src/audio/AudioSystem';
 import { Effects } from './Effects';
+import { RegionSystem } from './RegionSystem';
 import { QualityController } from './QualityController';
 import { Seabed } from './terrain/Seabed';
 import { FarTerrain } from './terrain/FarTerrain';
@@ -39,6 +40,7 @@ export function World() {
       <SpeedLines />
       <WeatherSystem />
       <AudioSystem />
+      <RegionSystem />
       <QualityController />
       <Effects />
     </>

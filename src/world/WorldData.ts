@@ -95,6 +95,11 @@ export class WorldData {
     this.version++;
   }
 
+  /** 저해상도 전체 래스터(세계 지도 오버레이용). 없으면 null */
+  lowresPixels(): Pixels | null {
+    return this.lowres;
+  }
+
   hasLowres(): boolean {
     return this.lowres !== null;
   }
