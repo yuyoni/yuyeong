@@ -79,6 +79,11 @@ export class WorldData {
   private readonly opts: WorldDataOptions;
   /** 타일 로드/실패 때마다 증가(LocalField/지형 갱신 감지용) */
   version = 0;
+  // 직전 조회 타일 캐시(키 문자열 생성 회피)
+  private cCol = -1;
+  private cRow = -1;
+  private cTile: Pixels | undefined = undefined;
+  private cVersion = -1;
 
   constructor(opts: WorldDataOptions) {
     this.opts = opts;
@@ -110,7 +115,15 @@ export class WorldData {
     const y = py < 0 ? 0 : py >= RASTER.height ? RASTER.height - 1 : py;
     const col = (x / TILE.size) | 0;
     const row = (y / TILE.size) | 0;
-    const t = this.tiles.peek(tileKey(col, row));
+    let t: Pixels | undefined;
+    if (col === this.cCol && row === this.cRow && this.cVersion === this.version) t = this.cTile;
+    else {
+      t = this.tiles.peek(tileKey(col, row));
+      this.cCol = col;
+      this.cRow = row;
+      this.cTile = t;
+      this.cVersion = this.version;
+    }
     if (t) {
       const lx = x - col * TILE.size;
       const ly = y - row * TILE.size;
@@ -160,6 +173,15 @@ export class WorldData {
     const coastPx = decodeCoast(this.bilinear(fx, fy, 0));
     const depthM = coastPx < 0 ? 0 : decodeDepth(this.bilinear(fx, fy, 1));
     return terrainY(coastPx, depthM, lon, lat);
+  }
+
+  /** 셰이더 필드용 빠른 샘플(노이즈 없음) */
+  sampleField(lon: number, lat: number, out: { coastUnits: number; depthM: number }): void {
+    const fx = lonToPx(lon) - 0.5;
+    const fy = latToPx(lat) - 0.5;
+    const coastPx = decodeCoast(this.bilinear(fx, fy, 0));
+    out.coastUnits = coastPx * UNITS_PER_PX;
+    out.depthM = coastPx < 0 ? 0 : decodeDepth(this.bilinear(fx, fy, 1));
   }
 
   isReady(lon: number, lat: number): boolean {

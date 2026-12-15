@@ -84,7 +84,7 @@ export class PlayerController {
     this.waveH = waveHeightAt(p.x, p.z);
     this.depth = this.waveH - p.y;
     const surfaceY = this.waveH + FLOAT_OFFSET;
-    const atSurface = !this.airborne && p.y > surfaceY - 0.6;
+    const atSurface = !this.airborne && p.y > surfaceY - 1.2;
 
     // ── 물살 타기 토글 ──
     if (c.cruiseToggle) {
@@ -237,7 +237,7 @@ export class PlayerController {
       if (p.y > this.waveH + PLAYER.maxAboveSurface) p.y = this.waveH + PLAYER.maxAboveSurface;
       // 수면 근처에서 아래로 가려는 의도가 없으면 파도에 맞춰 출렁인다
       const diving = v.y < -0.3;
-      if (p.y > sY - 0.6 && !diving) {
+      if (p.y > sY - 1.2 && !diving) {
         p.y = damp(p.y, sY, 8, dt);
         if (v.y > 0) v.y = 0;
       }

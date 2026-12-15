@@ -1,0 +1,185 @@
+'use client';
+
+import { useEffect, useMemo, useRef } from 'react';
+import { useThree } from '@react-three/fiber';
+import { Stars } from '@react-three/drei';
+import {
+  Color,
+  type DirectionalLight,
+  FogExp2,
+  type Group,
+  type HemisphereLight,
+  PMREMGenerator,
+  Scene,
+  type WebGLRenderTarget,
+} from 'three';
+import { Sky } from 'three/examples/jsm/objects/Sky.js';
+import { debugState } from '@/src/lib/debug';
+import { smoothstep } from '@/src/lib/math';
+import { useSettings } from '@/src/store/settings';
+import { ORDER, registerSystem } from '@/src/game/systems';
+import { shared } from '@/src/game/shaders/uniforms';
+import { player } from '@/src/game/player/playerState';
+import { resolveSun, sunDirection } from '@/src/world/sun';
+import { skyState } from './skyState';
+import { NightDome } from './NightDome';
+
+const DEG = Math.PI / 180;
+
+const C = {
+  dayZenith: new Color('#2F6FB8'),
+  dayHorizon: new Color('#A9D3E6'),
+  setZenith: new Color('#2B3F6B'),
+  setHorizon: new Color('#F0A070'),
+  nightZenith: new Color('#060E1F'),
+  nightHorizon: new Color('#1B2B45'),
+  sunHigh: new Color('#FFF4E0'),
+  sunLow: new Color('#FF9E5E'),
+  moon: new Color('#8FA8D8'),
+  ground: new Color('#0B2230'),
+};
+const tmpA = new Color();
+const tmpB = new Color();
+
+function configureSky(sky: Sky, elevationSin: number) {
+  const u = sky.material.uniforms;
+  u.turbidity.value = 6;
+  u.rayleigh.value = 1.2 + (1 - Math.max(0, elevationSin)) * 1.5;
+  u.mieCoefficient.value = 0.005;
+  u.mieDirectionalG.value = 0.8;
+}
+
+export function SkyDome() {
+  const gl = useThree((s) => s.gl);
+  const sky = useMemo(() => {
+    const s = new Sky();
+    s.scale.setScalar(4500);
+    s.material.fog = false;
+    s.frustumCulled = false;
+    return s;
+  }, []);
+  const envSky = useMemo(() => {
+    const s = new Sky();
+    s.scale.setScalar(100);
+    const u = s.material.uniforms;
+    if (u.cloudCoverage) u.cloudCoverage.value = 0;
+    return s;
+  }, []);
+  const starsRef = useRef<Group>(null);
+  const sunRef = useRef<DirectionalLight>(null);
+  const hemiRef = useRef<HemisphereLight>(null);
+
+  useEffect(() => {
+    const pmrem = new PMREMGenerator(gl);
+    const envScene = new Scene();
+    envScene.add(envSky);
+    let envRT: WebGLRenderTarget | null = null;
+    let lastEnvDir = { x: 0, y: -2, z: 0 };
+    const now = new Date();
+    let clockAcc = 999;
+
+    const off = registerSystem(ORDER.ocean - 0.5, (dt, state) => {
+      // 태양 위치(실제 시각은 1초마다만 재계산)
+      clockAcc += dt;
+      if (clockAcc > 1 || debugState.timeOverride != null) {
+        now.setTime(Date.now());
+        clockAcc = 0;
+        const p = resolveSun(useSettings.getState().sky, now, player.geo.lat, player.geo.lon, debugState.timeOverride);
+        skyState.elevation = p.elevation;
+        skyState.azimuth = p.azimuth;
+        sunDirection(p, skyState.dir);
+      }
+      const el = skyState.elevation;
+      const d = skyState.dir;
+      skyState.sunHeight = Math.max(0, d.y);
+      skyState.sunIntensity = smoothstep(-6 * DEG, 8 * DEG, el);
+      skyState.night = 1 - smoothstep(-10 * DEG, -2 * DEG, el);
+      const dusk = 1 - smoothstep(2 * DEG, 18 * DEG, el); // 노을 비율
+
+      // 하늘 돔: 카메라 따라다님
+      const cam = state.camera;
+      sky.position.copy(cam.position);
+      sky.material.uniforms.sunPosition.value.set(d.x, d.y, d.z);
+      if (sky.material.uniforms.time) sky.material.uniforms.time.value = shared.uTime.value;
+      configureSky(sky, d.y);
+      const stars = starsRef.current;
+      if (stars) {
+        stars.position.copy(cam.position);
+        stars.visible = skyState.night > 0.05 && shared.uUnderwater.value < 0.5;
+      }
+      sky.visible = shared.uUnderwater.value < 0.5;
+
+      // 하늘색(반사/안개용)
+      tmpA.copy(C.dayZenith).lerp(C.setZenith, dusk).lerp(C.nightZenith, skyState.night);
+      tmpB.copy(C.dayHorizon).lerp(C.setHorizon, dusk).lerp(C.nightHorizon, skyState.night);
+      shared.uSkyZenith.value.copy(tmpA);
+      shared.uSkyHorizon.value.copy(tmpB);
+      shared.uSunDir.value.set(d.x, Math.max(d.y, -0.2), d.z).normalize();
+      shared.uSunColor.value.copy(C.sunLow).lerp(C.sunHigh, smoothstep(0, 20 * DEG, el));
+      shared.uSunIntensity.value = skyState.sunIntensity;
+      shared.uNight.value = skyState.night;
+
+      // 수면 위 안개
+      if (shared.uUnderwater.value < 0.5) {
+        shared.uFogColor.value.copy(tmpB);
+        shared.uFogDensity.value = 0.00018;
+        const scene = state.scene;
+        if (scene.fog instanceof FogExp2) {
+          scene.fog.color.copy(tmpB);
+          scene.fog.density = 0.00018;
+        }
+        if (scene.background instanceof Color) scene.background.copy(tmpB);
+      }
+
+      // 조명
+      const sun = sunRef.current;
+      if (sun) {
+        if (skyState.night > 0.5) {
+          sun.color.copy(C.moon);
+          sun.intensity = 0.15;
+          sun.position.set(-d.x * 100, Math.abs(d.y) * 100 + 30, -d.z * 100);
+        } else {
+          sun.color.copy(shared.uSunColor.value);
+          sun.intensity = 1.5 * skyState.sunIntensity;
+          sun.position.set(d.x * 100, Math.max(d.y, 0.02) * 100, d.z * 100);
+        }
+      }
+      const hemi = hemiRef.current;
+      if (hemi) {
+        hemi.color.copy(tmpB).lerp(tmpA, 0.5);
+        hemi.groundColor.copy(C.ground);
+        hemi.intensity = 0.15 + 0.35 * skyState.sunIntensity;
+      }
+
+      // 환경맵: 태양 방향이 1° 이상 바뀌면 갱신
+      const dot = d.x * lastEnvDir.x + d.y * lastEnvDir.y + d.z * lastEnvDir.z;
+      if (dot < Math.cos(DEG)) {
+        lastEnvDir = { x: d.x, y: d.y, z: d.z };
+        envSky.material.uniforms.sunPosition.value.set(d.x, d.y, d.z);
+        configureSky(envSky, d.y);
+        const rt = pmrem.fromScene(envScene, 0, 0.1, 1000);
+        state.scene.environment = rt.texture;
+        state.scene.environmentIntensity = 0.08 + 0.3 * skyState.sunIntensity;
+        envRT?.dispose();
+        envRT = rt;
+      }
+    });
+    return () => {
+      off();
+      envRT?.dispose();
+      pmrem.dispose();
+    };
+  }, [gl, sky, envSky]);
+
+  return (
+    <>
+      <primitive object={sky} />
+      <NightDome />
+      <group ref={starsRef}>
+        <Stars radius={2000} depth={50} count={4000} fade factor={6} />
+      </group>
+      <directionalLight ref={sunRef} position={[30, 70, -50]} intensity={2} />
+      <hemisphereLight ref={hemiRef} args={['#BFE3F0', '#0B2230', 0.9]} />
+    </>
+  );
+}
