@@ -9,6 +9,8 @@ import { UnderwaterFog } from './underwater/UnderwaterFog';
 import { GodRays } from './underwater/GodRays';
 import { Particles } from './underwater/Particles';
 import { Bubbles } from './underwater/Bubbles';
+import { Splash } from './fx/Splash';
+import { SpeedLines } from './fx/SpeedLines';
 import { Effects } from './Effects';
 import { QualityController } from './QualityController';
 import { Seabed } from './terrain/Seabed';
@@ -31,6 +33,8 @@ export function World() {
       <GodRays />
       <Particles />
       <Bubbles />
+      <Splash />
+      <SpeedLines />
       <QualityController />
       <Effects />
     </>

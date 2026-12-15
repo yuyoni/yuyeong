@@ -22,7 +22,8 @@ export type PlayerEvent =
   | 'cruiseCoast'
   | 'enterWater'
   | 'exitWater'
-  | 'jump';
+  | 'jump'
+  | 'splash';
 
 /** 영법 상태(06 문서 a 필드와 같은 번호) */
 export const Stroke = { Tread: 0, Freestyle: 1, Dive: 2, Float: 3, Cruise: 4 } as const;
@@ -32,6 +33,8 @@ export type Stroke = (typeof Stroke)[keyof typeof Stroke];
 export const FLOAT_OFFSET = -0.25;
 const GRAVITY = 14;
 const JUMP_V = 6.5;
+/** 돌고래 점프 이모트: 체공 약 1.2초 */
+export const DOLPHIN_V = 8.4;
 
 export class PlayerController {
   readonly pos = { x: 0, y: FLOAT_OFFSET, z: 0 };
@@ -49,6 +52,9 @@ export class PlayerController {
   heading = 0;
   speedMul = 1;
   private wasUnder = false;
+  private wasCruising = false;
+  /** 직전 프레임의 수면 기준 y(파도 추적용) */
+  private lastSY = Number.NaN;
   private readonly grad = { x: 0, z: 0 };
   private readonly tmp = { x: 0, z: 0 };
 
@@ -66,8 +72,24 @@ export class PlayerController {
     this.vel.x = this.vel.y = this.vel.z = 0;
     this.cruising = false;
     this.airborne = false;
+    this.lastSY = Number.NaN;
     this.geo.lon = geo.lon;
     this.geo.lat = geo.lat;
+  }
+
+  /** 돌고래 점프 이모트. 수면 근처에서만 가능, 성공 여부 반환 */
+  emoteJump(): boolean {
+    if (this.airborne || this.cruising || this.depth > 3) return false;
+    this.airborne = true;
+    this.vel.y = DOLPHIN_V;
+    const hs = Math.hypot(this.vel.x, this.vel.z);
+    if (hs < 4) {
+      // 정지 상태면 바라보는 방향으로 앞으로 튀어 나간다
+      this.vel.x = -Math.sin(this.heading) * 4;
+      this.vel.z = -Math.cos(this.heading) * 4;
+    }
+    this.onEvent('jump');
+    return true;
   }
 
   /** rebase: 로컬 좌표만 이동, 지리 좌표 불변 */
@@ -154,8 +176,11 @@ export class PlayerController {
 
     // ── 관성 ──
     const k = hasInput ? ACCEL.k : ACCEL.stopK;
-    v.x = damp(v.x, tx, k, dt);
-    v.z = damp(v.z, tz, k, dt);
+    // 공중에서는 수평 관성을 유지한다(포물선)
+    if (!this.airborne) {
+      v.x = damp(v.x, tx, k, dt);
+      v.z = damp(v.z, tz, k, dt);
+    }
     if (this.airborne) {
       v.y -= GRAVITY * dt;
     } else {
@@ -220,6 +245,16 @@ export class PlayerController {
       this.cruising = false;
       this.onEvent('cruiseCoast');
     }
+    // 물살 타기가 끝나면 남은 관성을 빠르게 헤엄 속도로 제한(해안으로 미끄러져 올라가지 않게)
+    if (this.wasCruising && !this.cruising) {
+      const hs = Math.hypot(v.x, v.z);
+      const cap = SPEED.fast * mul;
+      if (hs > cap) {
+        v.x *= cap / hs;
+        v.z *= cap / hs;
+      }
+    }
+    this.wasCruising = this.cruising;
 
     // ── 수면/해저 클램프 ──
     this.waveH = waveHeightAt(p.x, p.z);
@@ -232,13 +267,17 @@ export class PlayerController {
       if (v.y < 0 && p.y <= sY) {
         this.airborne = false;
         v.y *= 0.3;
+        this.onEvent('splash');
       }
     } else {
       if (p.y > this.waveH + PLAYER.maxAboveSurface) p.y = this.waveH + PLAYER.maxAboveSurface;
       // 수면 근처에서 아래로 가려는 의도가 없으면 파도에 맞춰 출렁인다
       const diving = v.y < -0.3;
       if (p.y > sY - 1.2 && !diving) {
-        p.y = damp(p.y, sY, 8, dt);
+        // 파도는 그대로 따라가고(지연 없음), 수면 기준과의 차이만 부드럽게 줄인다
+        const ref = Number.isFinite(this.lastSY) ? this.lastSY : sY;
+        const off = damp(p.y - ref, 0, 8, dt);
+        p.y = sY + off;
         if (v.y > 0) v.y = 0;
       }
     }
@@ -248,8 +287,10 @@ export class PlayerController {
       if (v.y < 0) v.y = 0;
     }
 
+    this.lastSY = sY;
     this.depth = this.waveH - p.y;
-    const under = this.depth > 0.6;
+    // 히스테리시스: 파도에 출렁일 때 수중/수면 판정이 깜빡이지 않게
+    const under = this.wasUnder ? this.depth > 0.45 : this.depth > 0.8;
     if (under !== this.wasUnder) {
       this.onEvent(under ? 'enterWater' : 'exitWater');
       this.wasUnder = under;

@@ -1,28 +1,42 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
-import type { Group } from 'three';
+import { useEffect, useMemo } from 'react';
 import { controls } from '@/src/input/state';
 import { debugState } from '@/src/lib/debug';
+import { clamp, damp, dampAngle } from '@/src/lib/math';
 import { useGame } from '@/src/store/game';
 import { engine, maybeRebase } from '@/src/game/engine';
 import { ORDER, registerSystem } from '@/src/game/systems';
-import { player } from './playerState';
+import { EmoteFx } from '@/src/game/fx/EmoteFx';
+import { onLocalEmote, player, playerFx, triggerEmote } from './playerState';
+import { Stroke } from './PlayerController';
+import { createSwimmer } from './Swimmer';
+import { EMOTES, SwimAnimator } from './swimAnimation';
 
 export function Player() {
-  const ref = useRef<Group>(null);
+  const profile = useGame((s) => s.profile);
+  // 피부 톤은 id로 고정, 색 변경은 아래 effect에서 반영
+  const rig = useMemo(() => createSwimmer(profile.id, profile.color), [profile.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const anim = useMemo(() => new SwimAnimator(), []);
+
+  useEffect(() => rig.setColor(profile.color), [rig, profile.color]);
+  useEffect(() => () => rig.dispose(), [rig]);
 
   useEffect(() => {
+    let yaw = player.heading;
+    let vPitch = 0;
     const offs = [
       registerSystem(ORDER.player, (dt) => {
         if (useGame.getState().screen !== 'playing') {
           // 시작/로딩 화면: 수면에 떠 있기만
           player.waveH = engine.waveHeightAt(player.pos.x, player.pos.z);
           player.pos.y = player.waveH - 0.25;
+          player.stroke = Stroke.Tread;
           return;
         }
         player.speedMul = debugState.speedMul;
         player.update(dt, controls, engine.world, engine.waveHeightAt);
+        if (controls.emote > 0) triggerEmote(EMOTES[controls.emote - 1]);
       }),
       registerSystem(ORDER.rebase, () => {
         maybeRebase(player.pos);
@@ -35,23 +49,41 @@ export function Player() {
           engine.world.stream(g.lon, g.lat, v.x / len, -v.z / len);
         } else engine.world.stream(g.lon, g.lat);
       }),
-      registerSystem(ORDER.fx, () => {
-        const m = ref.current;
-        if (!m) return;
-        m.position.set(player.pos.x, player.pos.y, player.pos.z);
-        m.rotation.y = player.heading;
+      registerSystem(ORDER.fx, (dt) => {
+        const wrapped = anim.update(dt, player.stroke, player.speed);
+        if (wrapped) playerFx.strokeCount++;
+        playerFx.strokePhase = anim.phase - Math.floor(anim.phase);
+        if (!anim.emote) playerFx.emote = null;
+        rig.applyPose(anim.pose);
+
+        // 진행 방향(yaw)과 속도 방향 피치를 부드럽게 따라간다
+        yaw = dampAngle(yaw, player.heading, 6, dt);
+        const v = player.vel;
+        const hs = Math.hypot(v.x, v.z);
+        const moving = player.speed > 0.6 || player.airborne;
+        const target = moving ? Math.atan2(v.y, Math.max(hs, 0.001)) : 0;
+        vPitch = damp(vPitch, target, player.airborne ? 10 : 4, dt);
+        const w = anim.weights;
+        const jumpW = anim.emote === 'jump' || player.airborne ? 1 : 0;
+        const horiz = clamp(w[Stroke.Dive] + w[Stroke.Freestyle] + w[Stroke.Cruise] + jumpW, 0, 1);
+        rig.setBody(player.pos.x, player.pos.y, player.pos.z, yaw, vPitch * horiz);
       }),
     ];
     return () => offs.forEach((f) => f());
-  }, []);
+  }, [rig, anim]);
 
-  // 임시 캡슐(Phase 6에서 Swimmer로 교체)
+  useEffect(
+    () =>
+      onLocalEmote((kind) => {
+        anim.playEmote(kind);
+      }),
+    [anim],
+  );
+
   return (
-    <group ref={ref}>
-      <mesh rotation-x={Math.PI / 2}>
-        <capsuleGeometry args={[0.3, 1.2, 6, 12]} />
-        <meshStandardMaterial color="#5FD4D6" roughness={0.6} />
-      </mesh>
-    </group>
+    <>
+      <primitive object={rig.root} />
+      <EmoteFx anchor={rig.headTop} subscribe={onLocalEmote} />
+    </>
   );
 }

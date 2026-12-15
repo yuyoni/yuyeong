@@ -3,6 +3,7 @@
 import { useEffect } from 'react';
 import { attachKeyboard } from './keyboard';
 import { attachPointer } from './pointer';
+import { attachTouch } from './touch';
 
 export { input, controls, pollInput, pressVirtual } from './state';
 
@@ -12,9 +13,11 @@ export function useInput(target: React.RefObject<HTMLElement | null>): void {
     const offKb = attachKeyboard();
     const el = target.current;
     const offPtr = el ? attachPointer(el) : () => {};
+    const offTouch = el ? attachTouch(el) : () => {};
     return () => {
       offKb();
       offPtr();
+      offTouch();
     };
   }, [target]);
 }

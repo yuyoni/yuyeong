@@ -12,6 +12,8 @@ import { DEFAULT_SPAWN, useGame } from '@/src/store/game';
 import { useSettings } from '@/src/store/settings';
 import { useQuality } from '@/src/game/quality';
 import { ChatBox } from '@/src/ui/ChatBox';
+import { MobileControls } from '@/src/ui/MobileControls';
+import { wantsTouchUi } from '@/src/input/touch';
 import { DebugOverlay } from '@/src/ui/DebugOverlay';
 import { Toasts } from '@/src/ui/Toasts';
 import type { Geo } from '@/src/world/geo';
@@ -28,6 +30,7 @@ export default function App() {
   const screen = useGame((s) => s.screen);
   const setScreen = useGame((s) => s.setScreen);
   const [debug] = useState(isDebug);
+  const [touchUi] = useState(wantsTouchUi);
 
   useEffect(() => {
     if (debug) {
@@ -85,10 +88,11 @@ export default function App() {
         <div className="fixed inset-0 grid place-items-center bg-abyss/70 text-body">바다로 들어가는 중…</div>
       )}
       {screen === 'playing' && (
-        <div className="pointer-events-none fixed bottom-5 left-5">
+        <div className={`pointer-events-none fixed left-5 ${touchUi ? 'bottom-40' : 'bottom-5'}`}>
           <ChatBox />
         </div>
       )}
+      {screen === 'playing' && touchUi && <MobileControls />}
       <Toasts />
       {debug && <DebugOverlay />}
     </>

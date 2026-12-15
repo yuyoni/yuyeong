@@ -2,6 +2,7 @@
 import { useGame } from '@/src/store/game';
 import { engine } from '@/src/game/engine';
 import { PlayerController, type PlayerEvent } from './PlayerController';
+import type { EmoteKind } from './swimAnimation';
 
 type Listener = (e: PlayerEvent) => void;
 const listeners = new Set<Listener>();
@@ -36,9 +37,30 @@ export const player = new PlayerController(() => engine.origin, handle);
 
 /** 이모트 진행 상태(아바타/네트워크 공용) */
 export const playerFx = {
-  emote: null as null | 'wave' | 'jump' | 'heart' | 'bubbles',
+  emote: null as null | EmoteKind,
   emoteStart: 0,
   /** 영법 사이클 위상(0..1) — 손젓기 소리 동기화 */
   strokePhase: 0,
   strokeCount: 0,
 };
+
+type EmoteListener = (kind: EmoteKind) => void;
+const emoteListeners = new Set<EmoteListener>();
+
+/** 본인 이모트 발생 구독(아바타 이펙트, 사운드, 네트워크 송신) */
+export function onLocalEmote(cb: EmoteListener): () => void {
+  emoteListeners.add(cb);
+  return () => emoteListeners.delete(cb);
+}
+
+let lastEmoteAt = -1e9;
+/** 이모트 실행(0.5초에 1회). 실행됐으면 true */
+export function triggerEmote(kind: EmoteKind, now = performance.now()): boolean {
+  if (now - lastEmoteAt < 500) return false;
+  lastEmoteAt = now;
+  playerFx.emote = kind;
+  playerFx.emoteStart = now;
+  if (kind === 'jump') player.emoteJump();
+  for (const l of emoteListeners) l(kind);
+  return true;
+}

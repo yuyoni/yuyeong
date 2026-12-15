@@ -45,20 +45,23 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-.glass {
-  background: rgba(3, 27, 46, 0.55);
-  backdrop-filter: blur(16px) saturate(140%);
-  -webkit-backdrop-filter: blur(16px) saturate(140%);
-  border: 1px solid rgba(230, 247, 249, 0.12);
-  border-radius: 16px;
-  box-shadow: 0 8px 32px rgba(1, 11, 20, 0.35);
-}
+/* 유틸리티(rounded-full 등)가 덮어쓸 수 있도록 components 레이어에 둔다 */
+@layer components {
+  .glass {
+    background: rgba(3, 27, 46, 0.55);
+    backdrop-filter: blur(16px) saturate(140%);
+    -webkit-backdrop-filter: blur(16px) saturate(140%);
+    border: 1px solid rgba(230, 247, 249, 0.12);
+    border-radius: 16px;
+    box-shadow: 0 8px 32px rgba(1, 11, 20, 0.35);
+  }
 
-/* 그래픽 "낮음" 프리셋: blur 끄고 불투명도 올림 */
-.glass-lite .glass {
-  background: rgba(3, 27, 46, 0.82);
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
+  /* 그래픽 "낮음" 프리셋: blur 끄고 불투명도 올림 */
+  .glass-lite .glass {
+    background: rgba(3, 27, 46, 0.82);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
 }
 
 .safe-pad {
