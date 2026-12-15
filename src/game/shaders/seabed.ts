@@ -1,0 +1,134 @@
+/**
+ * 해저와 육지 셰이더(05 문서 6절): 색 램프, 모래 물결 노멀, 코스틱, 수중 안개.
+ */
+import { ShaderMaterial, Vector2 } from 'three';
+import { noiseGlsl, sceneFogGlsl, voronoiGlsl } from './common';
+import { shared } from './uniforms';
+
+const vertex = /* glsl */ `
+attribute float depthM;
+attribute float coast;
+uniform vec2 uPlayerXZ;
+uniform vec2 uChunkSize;
+uniform float uHideChunks;
+varying vec3 vWorld;
+varying vec3 vNormal;
+varying float vDepthM;
+varying float vCoast;
+void main() {
+  vec4 wp = modelMatrix * vec4(position, 1.0);
+#ifdef FAR
+  // 근거리 청크가 덮는 영역에서는 아래로 숨긴다
+  vec2 d = abs(wp.xz - uPlayerXZ) / uChunkSize;
+  float m = max(d.x, d.y);
+  wp.y -= 80.0 * (1.0 - smoothstep(uHideChunks - 0.7, uHideChunks - 0.15, m));
+#endif
+  vWorld = wp.xyz;
+  vNormal = normalize(mat3(modelMatrix) * normal);
+  vDepthM = depthM;
+  vCoast = coast;
+  gl_Position = projectionMatrix * viewMatrix * wp;
+}
+`;
+
+const fragment = /* glsl */ `
+uniform float uTime;
+uniform vec3 uSunDir;
+uniform vec3 uSunColor;
+uniform float uSunIntensity;
+uniform vec3 uSkyZenith;
+uniform vec3 uSkyHorizon;
+uniform vec2 uNoiseOffset;
+uniform float uCaustics;
+varying vec3 vWorld;
+varying vec3 vNormal;
+varying float vDepthM;
+varying float vCoast;
+${noiseGlsl}
+${voronoiGlsl}
+${sceneFogGlsl}
+
+vec3 srgb(vec3 c) { return pow(c, vec3(2.2)); }
+
+void main() {
+  vec2 p = vWorld.xz + uNoiseOffset;
+  vec3 N = normalize(vNormal);
+  float dist = length(cameraPosition - vWorld);
+  bool land = vCoast < 0.0;
+  vec3 col;
+  float n = vnoise(p * 0.05);
+  if (land) {
+    vec3 sand = srgb(vec3(0.847, 0.780, 0.604));
+    vec3 grass = srgb(vec3(0.306, 0.420, 0.227));
+    vec3 rock = srgb(vec3(0.357, 0.357, 0.322));
+    // vCoast는 음수(내륙으로 갈수록 작아짐): 해안에서 약 15u까지 모래
+    float beach = smoothstep(-18.0, -10.0, vCoast);
+    col = mix(grass * (0.8 + 0.4 * n), sand, beach);
+    float steep = 1.0 - smoothstep(0.6, 0.85, N.y);
+    float high = smoothstep(22.0, 32.0, vWorld.y + n * 6.0);
+    col = mix(col, rock * (0.85 + 0.3 * n), clamp(max(steep, high), 0.0, 1.0));
+  } else {
+    vec3 c0 = srgb(vec3(0.788, 0.725, 0.541)); // 모래 < 30m
+    vec3 c1 = srgb(vec3(0.549, 0.541, 0.439)); // < 200m
+    vec3 c2 = srgb(vec3(0.227, 0.290, 0.290)); // 진흙 < 2000m
+    vec3 c3 = srgb(vec3(0.106, 0.141, 0.161));
+    float d = vDepthM;
+    col = mix(c0, c1, smoothstep(15.0, 60.0, d));
+    col = mix(col, c2, smoothstep(150.0, 600.0, d));
+    col = mix(col, c3, smoothstep(1500.0, 3000.0, d));
+    col *= 0.85 + 0.3 * n;
+    // 모래 물결: 줄무늬 + 노이즈로 휜 sin 패턴(얕은 곳만)
+    float ripple = sin(p.x * 0.9 + p.y * 0.35 + vnoise(p * 0.2) * 6.0);
+    float rippleAmt = (1.0 - smoothstep(20.0, 80.0, d)) * (1.0 - smoothstep(40.0, 200.0, dist));
+    N = normalize(N + vec3(cos(p.x * 0.9 + p.y * 0.35) * 0.25, 0.0, 0.1) * rippleAmt);
+    col *= 1.0 + ripple * 0.05 * rippleAmt;
+  }
+
+  // 조명: 태양 램버트 + 하늘/지면 반구광
+  float sunAmt = uSunIntensity;
+  float diff = max(dot(N, uSunDir), 0.0);
+  vec3 amb = mix(srgb(vec3(0.043, 0.133, 0.188)), mix(uSkyHorizon, uSkyZenith, 0.5), N.y * 0.5 + 0.5) * 0.55;
+  vec3 light = amb + uSunColor * diff * sunAmt * 1.1;
+  // 수면 아래는 깊이에 따라 빛이 줄어든다
+  float under = max(0.0, -vWorld.y);
+  light *= mix(1.0, exp(-under / 45.0), step(0.0, -vWorld.y) * (land ? 0.0 : 1.0));
+
+  // 코스틱(5절): 지리 좌표 기반, 얕을수록 강함
+  if (!land) {
+    float c = caustics(p * 0.35, uTime);
+    light += uSunColor * c * uCaustics * sunAmt * exp(-under / 25.0) * 0.9;
+  }
+
+  col *= light;
+  col = sceneFog(col, dist);
+  gl_FragColor = vec4(col, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}
+`;
+
+export function createSeabedMaterial(far = false): ShaderMaterial {
+  return new ShaderMaterial({
+    uniforms: {
+      uTime: shared.uTime,
+      uSunDir: shared.uSunDir,
+      uSunColor: shared.uSunColor,
+      uSunIntensity: shared.uSunIntensity,
+      uSkyZenith: shared.uSkyZenith,
+      uSkyHorizon: shared.uSkyHorizon,
+      uNoiseOffset: shared.uNoiseOffset,
+      uFogColor: shared.uFogColor,
+      uFogDensity: shared.uFogDensity,
+      uUwFogColor: shared.uUwFogColor,
+      uUwFogDensity: shared.uUwFogDensity,
+      uUnderwater: shared.uUnderwater,
+      uCaustics: shared.uCaustics,
+      uPlayerXZ: { value: new Vector2() },
+      uChunkSize: { value: new Vector2(160, 200) },
+      uHideChunks: { value: 3 },
+    },
+    vertexShader: vertex,
+    fragmentShader: fragment,
+    defines: far ? { FAR: '' } : {},
+  });
+}

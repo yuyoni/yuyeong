@@ -67,3 +67,19 @@ vec3 applyFog(vec3 col, float dist) {
   return mix(col, uFogColor, clamp(f, 0.0, 1.0));
 }
 `;
+
+/** 수면 위/수중 안개를 uUnderwater로 블렌드 */
+export const sceneFogGlsl = /* glsl */ `
+uniform vec3 uFogColor;
+uniform float uFogDensity;
+uniform vec3 uUwFogColor;
+uniform float uUwFogDensity;
+uniform float uUnderwater;
+vec3 sceneFog(vec3 col, float dist) {
+  float fa = 1.0 - exp(-pow(dist * uFogDensity, 2.0));
+  float fu = 1.0 - exp(-pow(dist * uUwFogDensity, 2.0));
+  vec3 above = mix(col, uFogColor, clamp(fa, 0.0, 1.0));
+  vec3 below = mix(col, uUwFogColor, clamp(fu, 0.0, 1.0));
+  return mix(above, below, uUnderwater);
+}
+`;
