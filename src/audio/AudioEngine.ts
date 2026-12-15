@@ -1,12 +1,14 @@
 /**
  * Web Audio 합성 엔진(05 문서 9절). 파일 0개.
  *
- *  surfaceBus(파도·해안 쇄파·바람·빗소리) ─┐
+ *  surfaceBus(파도·해안 쇄파·ASMR 해안 보이스·바람·빗소리) ─┐
  *  underwaterBus(먹먹한 앰비언스·거품·수중 빗소리) ┼─▶ ambientGain ─┐
  *  sfxBus(첨벙·손젓기·천둥·호흡) ─────────────────▶ sfxGain ──────┼─▶ masterLowpass ─▶ masterGain ─▶ compressor ─▶ out
  */
 import { makeNoiseBuffers, type NoiseBuffers } from './noise';
 import type { AudioParams } from './params';
+import { ShoreAsmr } from './shoreAsmr';
+import { WaveScheduler, asmrMix, type AsmrMix } from './asmrParams';
 
 const TC = 0.15;
 
@@ -39,6 +41,12 @@ export class AudioEngine {
   private nextBubble = 1;
   private nextRainTick = 0;
   private t = 0;
+  // ASMR 해안 보이스(설정 > 사운드 > ASMR 모드)
+  private shore: ShoreAsmr | null = null;
+  private asmrOn = true;
+  private waves = new WaveScheduler();
+  private mix: AsmrMix = asmrMix(9999, 0, true);
+  private pan = 0;
 
   get running(): boolean {
     return this.ctx?.state === 'running';
@@ -203,6 +211,30 @@ export class AudioEngine {
     this.rumbleGain.gain.value = 0;
     this.rumble.connect(this.rumbleGain).connect(this.under);
     this.rumble.start();
+
+    this.shore = new ShoreAsmr(ctx, this.noise, this.surface, this.under);
+  }
+
+  /** ASMR 모드 켜기/끄기 */
+  setAsmr(on: boolean): void {
+    this.asmrOn = on;
+  }
+
+  get asmr(): boolean {
+    return this.asmrOn;
+  }
+
+  /** 20Hz: 해안 거리(u, +바다), 수중 블렌드, 해안 쪽 팬(−1..1) */
+  shoreUpdate(coastUnits: number, underwaterT: number, pan: number): void {
+    asmrMix(coastUnits, underwaterT, this.asmrOn, this.mix);
+    this.pan = pan;
+  }
+
+  /** 해안 위상에서 lead초 뒤 쇄파가 예정됨(ASMR 모드). power 0..1.3 */
+  shoreOffer(power: number, lead: number): void {
+    if (!this.asmrOn || !this.running || !this.shore?.audible) return;
+    const ev = this.waves.offer(this.t, power, lead);
+    if (ev) this.shore.wave(ev);
   }
 
   /** 20Hz로 호출: 파라미터를 부드럽게 반영하고 트리거형 소리를 스케줄 */
@@ -219,7 +251,7 @@ export class AudioEngine {
     this.waveGain.gain.setTargetAtTime(p.waveGain * 0.9, now, TC);
     for (const lp of this.waveLp) lp.frequency.setTargetAtTime(p.waveCutoff, now, TC);
     this.breakerBus.gain.setTargetAtTime(p.breakerGain, now, 0.5);
-    this.windGain.gain.setTargetAtTime(p.windGain * 0.12, now, 0.4);
+    this.windGain.gain.setTargetAtTime(p.windGain * 0.12 * this.mix.windMul, now, 0.4);
     this.windBp.frequency.setTargetAtTime(p.windCenter, now, 1);
     this.rainGain.gain.setTargetAtTime(p.rainGain * 0.22, now, 0.4);
     this.rainUnderGain.gain.setTargetAtTime(p.rainUnderGain, now, 0.4);
@@ -229,10 +261,18 @@ export class AudioEngine {
 
     // 해안 쇄파: 기본은 shoreline.ts 위상에서 breakerHit()로 맞춰 울린다.
     // 위상 구동이 없을 때(오래 호출되지 않음)만 7~12초 랜덤 간격으로 대체
+    // ASMR 모드면 ShoreAsmr가 대신한다(위상 동기 + 8~14초 불규칙 간격 + 큰 세트)
+    if (this.shore) {
+      this.shore.update(this.mix, this.pan, this.asmrOn);
+      if (this.asmrOn && this.shore.audible) {
+        const ev = this.waves.tick(this.t, 0.55 + 0.45 * p.waveGain);
+        if (ev) this.shore.wave(ev);
+      }
+    }
     this.nextBreaker -= dt;
     if (this.nextBreaker <= 0) {
       this.nextBreaker = 7 + Math.random() * 5;
-      if (p.breakerGain > 0.02 && this.t - this.lastShoreHit > 20) this.breaker();
+      if (!this.asmrOn && p.breakerGain > 0.02 && this.t - this.lastShoreHit > 20) this.breaker();
     }
     // 거품 방울: 수중에서 랜덤 간격
     this.nextBubble -= dt;
@@ -261,7 +301,7 @@ export class AudioEngine {
   breakerHit(power: number): void {
     const ctx = this.ctx;
     this.lastShoreHit = this.t;
-    if (!ctx || ctx.state !== 'running' || (this.params?.breakerGain ?? 0) <= 0.02) return;
+    if (!ctx || ctx.state !== 'running' || this.asmrOn || (this.params?.breakerGain ?? 0) <= 0.02) return;
     this.breaker(power);
   }
 

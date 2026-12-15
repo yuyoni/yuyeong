@@ -18,6 +18,8 @@ export interface Settings {
   sky: SkyMode;
   weather: WeatherSetting;
   reduceMotion: boolean;
+  /** ASMR 파도 모드(해안 파도 레이어 확장, 해안 +3dB, 바람 −6dB) */
+  asmr: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -30,6 +32,7 @@ export const DEFAULT_SETTINGS: Settings = {
   sky: 'real',
   weather: 'auto',
   reduceMotion: false,
+  asmr: true,
 };
 
 const GRAPHICS: GraphicsSetting[] = ['auto', 'low', 'medium', 'high'];
@@ -56,6 +59,7 @@ export function sanitizeSettings(raw: unknown): Settings {
   num('mouseSens', 1, 100);
   bool('invertY');
   bool('reduceMotion');
+  bool('asmr');
   return s;
 }
 

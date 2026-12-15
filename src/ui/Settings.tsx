@@ -104,6 +104,7 @@ export function Settings() {
               <Slider label="전체 볼륨" value={s.volMaster} onChange={(v) => s.set({ volMaster: v })} />
               <Slider label="환경음 (파도·바람·수중)" value={s.volAmbient} onChange={(v) => s.set({ volAmbient: v })} />
               <Slider label="효과음 (물보라·이모트·버튼)" value={s.volSfx} onChange={(v) => s.set({ volSfx: v })} />
+              <Toggle label="ASMR 모드" hint="해안 파도를 더 가까이, 바람은 조용히. 헤드폰을 권장해요" checked={s.asmr} onChange={(v) => s.set({ asmr: v })} />
             </>
           )}
           {tab === 'controls' && (

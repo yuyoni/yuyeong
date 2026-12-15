@@ -15,6 +15,9 @@ import { ShoreBreakDetector, shoreStrengthTs } from '@/src/game/shaders/shorelin
 import { setFactor } from '@/src/weather/waveParams';
 import { waveState } from '@/src/game/ocean/gerstner';
 import { shared } from '@/src/game/shaders/uniforms';
+import { engine } from '@/src/game/engine';
+import { input as controlInput } from '@/src/input/state';
+import { ASMR, coastPan } from './asmrParams';
 
 export function AudioSystem() {
   useEffect(() => {
@@ -31,6 +34,9 @@ export function AudioSystem() {
     };
     const params = computeAudioParams(input);
     const shoreBreaks = new ShoreBreakDetector();
+    // ASMR: lead초 앞의 위상을 미리 보고 밀려옴을 먼저 시작 → 쇄파 순간이 화면과 맞는다
+    const shoreAhead = new ShoreBreakDetector();
+    const grad = { x: 0, z: 0 };
     let acc = 0;
     let lastHalf = -1;
 
@@ -57,6 +63,12 @@ export function AudioSystem() {
       input.wind = w.wind;
       input.rain = w.rain;
       computeAudioParams(input, params);
+      let pan = 0;
+      if (input.coastUnits < 400) {
+        engine.world.coastGradient(player.geo.lon, player.geo.lat, grad);
+        pan = coastPan(controlInput.yaw, grad.x, grad.z);
+      }
+      audio.shoreUpdate(input.coastUnits, input.underwaterT, pan);
       audio.update(step, params);
       // 해안 쇄파음: 수면/해변 셰이더와 같은 위상(shoreline.ts)에서 파면이 부서지는 순간
       if (input.coastUnits < 400) {
@@ -65,6 +77,8 @@ export function AudioSystem() {
         const strength = shoreStrengthTs(setFactor(player.pos.x, player.pos.z, waveState.setPhase), shared.uMaxHeight.value);
         const hit = shoreBreaks.update(px, pz, shared.uTime.value, strength);
         if (hit > 0) audio.breakerHit(Math.min(1.3, 0.4 + hit));
+        const ahead = shoreAhead.update(px, pz, shared.uTime.value + ASMR.lead, strength);
+        if (ahead > 0) audio.shoreOffer(Math.min(1.3, 0.4 + ahead), ASMR.lead);
       }
     });
 
@@ -92,10 +106,11 @@ export function AudioSystem() {
     const applyVol = () => {
       const s = useSettings.getState();
       audio.setVolumes(s.volMaster / 100, s.volAmbient / 100, s.volSfx / 100);
+      audio.setAsmr(s.asmr);
     };
     applyVol();
     const offVol = useSettings.subscribe(
-      (s) => [s.volMaster, s.volAmbient, s.volSfx].join(','),
+      (s) => [s.volMaster, s.volAmbient, s.volSfx, s.asmr].join(','),
       applyVol,
     );
     const onVis = () => {
