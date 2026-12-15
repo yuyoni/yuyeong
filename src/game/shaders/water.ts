@@ -168,7 +168,9 @@ void main() {
     // 흐릴수록 반사가 회색빛
     refl = mix(refl, vec3(dot(refl, vec3(0.299, 0.587, 0.114))) * 0.85, uCloud * 0.6);
     // 밤: 달빛 반사
-    float moon = pow(max(dot(R, normalize(vec3(-uSunDir.x, 0.45, -uSunDir.z))), 0.0), 300.0) * uNight * 1.5 * (1.0 - uCloud);
+    // 밤: 달빛 반사(좁은 하이라이트 + 넓은 은빛 띠)
+    float moonDot = max(dot(R, normalize(vec3(-uSunDir.x, 0.45, -uSunDir.z))), 0.0);
+    float moon = (pow(moonDot, 300.0) * 1.5 + pow(moonDot, 24.0) * 0.12) * uNight * (1.0 - uCloud);
     float sunVis = 1.0 - uCloud * 0.85;
     float spec = pow(max(dot(R, uSunDir), 0.0), 720.0) * sunAmt * 18.0 * sunVis;
     float specWide = pow(max(dot(R, uSunDir), 0.0), 64.0) * sunAmt * 0.25 * sunVis;
@@ -177,7 +179,9 @@ void main() {
     float shallow = (1.0 - smoothstep(0.0, 260.0, vCoast)) * (1.0 - smoothstep(4.0, 120.0, vDepthM));
     vec3 water = mix(uDeepColor, uShallowColor, shallow);
     float diffuse = 0.35 + 0.65 * max(dot(N, uSunDir), 0.0);
-    water *= mix(0.28, 1.0, sunAmt) * diffuse + 0.05;
+    // 밤 계수 하한 0.35, 물색 하한: 화면에서 #0A2D47로 보이는 씬 값(ACES 역함수, palette.ts)
+    water *= mix(0.35, 1.0, sunAmt) * diffuse + 0.05;
+    water = max(water, vec3(0.0165, 0.0501, 0.0907));
 
     // 서브서피스: 파도 마루 + 태양 역광
     float crest = smoothstep(0.25, 0.9, vHeight);
@@ -221,7 +225,7 @@ void main() {
     float inWindow = 1.0 - smoothstep(critical - 0.05, critical, angle);
     vec3 refr = refract(D, Nd, 1.33);
     vec3 skyIn = skyColor(normalize(refr + vec3(0.0, 0.2, 0.0))) * 1.25 + uSunColor * pow(max(dot(normalize(refr), uSunDir), 0.0), 60.0) * uSunIntensity * 2.0;
-    vec3 tir = uUwFogColor * 1.2;
+    vec3 tir = uUwFogColor * 1.35;
     float ring = exp(-pow((angle - critical) * 18.0, 2.0)) * 0.6;
     col = mix(tir, skyIn, inWindow) + vec3(0.6, 0.9, 0.95) * ring * (0.3 + 0.7 * uSunIntensity);
     float f = 1.0 - exp(-pow(dist * uUwFogDensity, 2.0));

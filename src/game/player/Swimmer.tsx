@@ -46,6 +46,7 @@ function withCaustics(m: MeshStandardMaterial): MeshStandardMaterial {
     s.uniforms.uNoiseOffset = shared.uNoiseOffset;
     s.uniforms.uSunColor = shared.uSunColor;
     s.uniforms.uSunIntensity = shared.uSunIntensity;
+    s.uniforms.uUwFogColor = shared.uUwFogColor;
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vCWorld;\nvarying float vCUp;')
       .replace(
@@ -61,10 +62,17 @@ uniform float uCaustics;
 uniform vec2 uNoiseOffset;
 uniform vec3 uSunColor;
 uniform float uSunIntensity;
+uniform vec3 uUwFogColor;
 varying vec3 vCWorld;
 varying float vCUp;
 ${noiseGlsl}
 ${voronoiGlsl}`,
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+// 검은 실루엣 방지: 알베도의 6%를 자체 발광 하한으로, 수중에서는 물이 산란한 빛(수중 안개색)을 사방에서 받는다
+totalEmissiveRadiance += diffuseColor.rgb * (0.06 + uUwFogColor * 2.5 * step(0.0, -vCWorld.y));`,
       )
       .replace(
         '#include <dithering_fragment>',

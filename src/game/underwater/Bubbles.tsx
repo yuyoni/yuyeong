@@ -34,7 +34,7 @@ export function Bubbles() {
   const ref = useRef<InstancedMesh>(null);
   const geom = useMemo(() => new SphereGeometry(1, 8, 6), []);
   const mat = useMemo(
-    () => new MeshStandardMaterial({ color: '#E6F7F9', roughness: 0.1, metalness: 0, transparent: true, opacity: 0.55 }),
+    () => new MeshStandardMaterial({ color: '#E6F7F9', emissive: '#7FC8DC', emissiveIntensity: 0.3, roughness: 0.1, metalness: 0, transparent: true, opacity: 0.55 }),
     [],
   );
   useEffect(

@@ -91,7 +91,10 @@ void main() {
   vec3 light = amb + uSunColor * diff * sunAmt * 1.1;
   // 수면 아래는 깊이에 따라 빛이 줄어든다
   float under = max(0.0, -vWorld.y);
-  light *= mix(1.0, exp(-under / 45.0), step(0.0, -vWorld.y) * (land ? 0.0 : 1.0));
+  float wet = step(0.0, -vWorld.y) * (land ? 0.0 : 1.0);
+  // 깊이 감광은 팔레트 공식(1 → 0.38, 0~150m)으로, 물이 산란한 빛(수중 안개색)을 바닥 조명 하한으로 더한다
+  light *= mix(1.0, mix(1.0, 0.38, smoothstep(0.0, 150.0, under)), wet);
+  light += uUwFogColor * 1.6 * wet;
 
   // 코스틱(5절): 지리 좌표 기반, 얕을수록 강함
   if (!land) {
@@ -100,7 +103,9 @@ void main() {
   }
 
   col *= light;
-  col = sceneFog(col, dist);
+  // 물의 산란 베일: 깊을수록 바닥이 검게 꺼지지 않고 남색으로 들뜬다(무늬 대비는 유지)
+  col += uUwFogColor * wet * (0.35 + 0.45 * smoothstep(10.0, 150.0, under));
+  col = sceneFog(col, dist, (vWorld.y - cameraPosition.y) / max(dist, 1e-3));
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>

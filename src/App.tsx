@@ -15,6 +15,7 @@ import { ChatBox } from '@/src/ui/ChatBox';
 import { audio } from '@/src/audio/AudioEngine';
 import { weatherState } from '@/src/weather/weatherState';
 import { remotePeers } from '@/src/net/peerRegistry';
+import { shared } from '@/src/game/shaders/uniforms';
 import { MobileControls } from '@/src/ui/MobileControls';
 import { TopRightBar } from '@/src/ui/TopRightBar';
 import { WeatherChip } from '@/src/ui/WeatherChip';
@@ -46,7 +47,7 @@ export default function App() {
   useEffect(() => {
     if (debug) {
       // 디버그 전용 콘솔 핸들(자동 검증용)
-      (window as unknown as Record<string, unknown>).__yy = { player, engine, input, useGame, useSettings, useQuality, usePassport, cameraState, underwaterState, audio, weatherState, remotePeers };
+      (window as unknown as Record<string, unknown>).__yy = { player, engine, input, useGame, useSettings, useQuality, usePassport, cameraState, underwaterState, audio, weatherState, remotePeers, shared };
     }
   }, [debug]);
 

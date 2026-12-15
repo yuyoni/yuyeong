@@ -50,13 +50,14 @@ void mainImage(const in vec4 inputColor, const in vec2 uv0, out vec4 outputColor
     col.b = texture2D(inputBuffer, uv - dir).b;
   }
   if (uUnderwater > 0.001) {
+    // 깊이에 따른 밝기/색은 수중 안개 팔레트(palette.ts)가 이미 담당한다.
+    // 여기서는 색조만 청록 → 남색으로 살짝 옮기고, 채도와 밝기는 거의 그대로 둔다(이중 감광 방지).
     float deep = smoothstep(0.0, 150.0, uDepth);
     float l = dot(col, vec3(0.299, 0.587, 0.114));
-    vec3 desat = mix(col, vec3(l), 0.25 + 0.35 * deep);
-    vec3 tint = desat * mix(vec3(0.75, 1.0, 1.02), vec3(0.55, 0.85, 1.0), deep);
-    tint *= mix(1.0, 0.35, smoothstep(30.0, 150.0, uDepth));
+    vec3 desat = mix(col, vec3(l), 0.1);
+    vec3 tint = desat * mix(vec3(0.94, 1.0, 1.02), vec3(0.92, 0.98, 1.06), deep);
     vec2 v = uv0 - 0.5;
-    float vig = 1.0 - 0.35 * smoothstep(0.2, 0.75, length(v * vec2(uAspect, 1.0)) / max(1.0, uAspect * 0.8));
+    float vig = 1.0 - 0.18 * smoothstep(0.2, 0.75, length(v * vec2(uAspect, 1.0)) / max(1.0, uAspect * 0.8));
     col = mix(col, tint * vig, uUnderwater);
   }
   if (uDroplets > 0.001) {

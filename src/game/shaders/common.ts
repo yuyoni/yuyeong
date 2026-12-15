@@ -75,11 +75,15 @@ uniform float uFogDensity;
 uniform vec3 uUwFogColor;
 uniform float uUwFogDensity;
 uniform float uUnderwater;
-vec3 sceneFog(vec3 col, float dist) {
+// 수중 안개색의 시선 방향 그라데이션: 올려다보면(수면 쪽) 밝고, 내려다보면 어둡다
+vec3 uwFogDir(float viewY) {
+  return uUwFogColor * mix(1.0, 1.4, smoothstep(-0.6, 0.9, viewY));
+}
+vec3 sceneFog(vec3 col, float dist, float viewY) {
   float fa = 1.0 - exp(-pow(dist * uFogDensity, 2.0));
   float fu = 1.0 - exp(-pow(dist * uUwFogDensity, 2.0));
   vec3 above = mix(col, uFogColor, clamp(fa, 0.0, 1.0));
-  vec3 below = mix(col, uUwFogColor, clamp(fu, 0.0, 1.0));
+  vec3 below = mix(col, uwFogDir(viewY), clamp(fu, 0.0, 1.0));
   return mix(above, below, uUnderwater);
 }
 `;
