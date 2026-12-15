@@ -2,7 +2,9 @@
  * 해저와 육지 셰이더(05 문서 6절): 색 램프, 모래 물결 노멀, 코스틱, 수중 안개.
  */
 import { ShaderMaterial, Vector2 } from 'three';
+import { waveFactorGlsl } from '@/src/weather/waveParams';
 import { noiseGlsl, sceneFogGlsl, voronoiGlsl } from './common';
+import { shorelineGlsl } from './shoreline';
 import { shared } from './uniforms';
 
 const vertex = /* glsl */ `
@@ -44,8 +46,11 @@ varying vec3 vWorld;
 varying vec3 vNormal;
 varying float vDepthM;
 varying float vCoast;
+uniform float uMaxHeight;
 ${noiseGlsl}
 ${voronoiGlsl}
+${waveFactorGlsl}
+${shorelineGlsl}
 ${sceneFogGlsl}
 
 vec3 srgb(vec3 c) { return pow(c, vec3(2.2)); }
@@ -67,6 +72,16 @@ void main() {
     float steep = 1.0 - smoothstep(0.6, 0.85, N.y);
     float high = smoothstep(22.0, 32.0, vWorld.y + n * 6.0);
     col = mix(col, rock * (0.85 + 0.3 * n), clamp(max(steep, high), 0.0, 1.0));
+    // 해변 스워시(shoreline.ts, 수면과 같은 위상): 물막이 모래를 덮었다 물러나고, 젖은 모래가 마른다
+    if (vCoast > -30.0) {
+      vec4 sw = shoreWave(p, vCoast, uTime, shoreStrength(vWorld.xz, uMaxHeight));
+      col *= mix(1.0, 0.55, sw.w);
+      vec3 film = srgb(vec3(0.45, 0.78, 0.76));
+      col = mix(col, film, 0.4 * sw.z);
+      // 물막 위 레이스 거품(물러날수록 성기게)
+      float lace = shoreFoamMask(0.55 * sw.z, shoreFoamPattern(p * 1.3, uTime, vec2(0.0)));
+      col = mix(col, vec3(0.8, 0.86, 0.86), lace * 0.85);
+    }
   } else {
     vec3 c0 = srgb(vec3(0.788, 0.725, 0.541)); // 모래 < 30m
     vec3 c1 = srgb(vec3(0.549, 0.541, 0.439)); // < 200m
@@ -128,6 +143,8 @@ export function createSeabedMaterial(far = false): ShaderMaterial {
       uUwFogDensity: shared.uUwFogDensity,
       uUnderwater: shared.uUnderwater,
       uCaustics: shared.uCaustics,
+      uSetPhase: shared.uSetPhase,
+      uMaxHeight: shared.uMaxHeight,
       uPlayerXZ: { value: new Vector2() },
       uChunkSize: { value: new Vector2(160, 200) },
       uHideChunks: { value: 3 },

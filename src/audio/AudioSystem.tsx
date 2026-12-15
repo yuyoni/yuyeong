@@ -11,6 +11,10 @@ import { skyState } from '@/src/game/sky/skyState';
 import { onLightning, weatherState } from '@/src/weather/weatherState';
 import { computeAudioParams, type AudioInput } from './params';
 import { audio } from './AudioEngine';
+import { ShoreBreakDetector, shoreStrengthTs } from '@/src/game/shaders/shoreline';
+import { setFactor } from '@/src/weather/waveParams';
+import { waveState } from '@/src/game/ocean/gerstner';
+import { shared } from '@/src/game/shaders/uniforms';
 
 export function AudioSystem() {
   useEffect(() => {
@@ -26,6 +30,7 @@ export function AudioSystem() {
       rain: 0,
     };
     const params = computeAudioParams(input);
+    const shoreBreaks = new ShoreBreakDetector();
     let acc = 0;
     let lastHalf = -1;
 
@@ -53,6 +58,14 @@ export function AudioSystem() {
       input.rain = w.rain;
       computeAudioParams(input, params);
       audio.update(step, params);
+      // 해안 쇄파음: 수면/해변 셰이더와 같은 위상(shoreline.ts)에서 파면이 부서지는 순간
+      if (input.coastUnits < 400) {
+        const px = player.pos.x + shared.uNoiseOffset.value.x;
+        const pz = player.pos.z + shared.uNoiseOffset.value.y;
+        const strength = shoreStrengthTs(setFactor(player.pos.x, player.pos.z, waveState.setPhase), shared.uMaxHeight.value);
+        const hit = shoreBreaks.update(px, pz, shared.uTime.value, strength);
+        if (hit > 0) audio.breakerHit(Math.min(1.3, 0.4 + hit));
+      }
     });
 
     const offEvt = onPlayerEvent((e) => {

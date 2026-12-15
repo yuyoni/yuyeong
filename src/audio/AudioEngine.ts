@@ -34,6 +34,8 @@ export class AudioEngine {
   private params: AudioParams | null = null;
   private analyser: AnalyserNode | null = null;
   private nextBreaker = 3;
+  /** 마지막 해안 위상 쇄파 시각(엔진 시간) */
+  private lastShoreHit = -999;
   private nextBubble = 1;
   private nextRainTick = 0;
   private t = 0;
@@ -225,11 +227,12 @@ export class AudioEngine {
     this.rumbleGain.gain.setTargetAtTime(p.rumbleGain * 0.1, now, TC);
     this.cruiseGain.gain.setTargetAtTime(p.cruiseGain * 0.15, now, 0.2);
 
-    // 해안 쇄파: 7~12초 랜덤 간격
+    // 해안 쇄파: 기본은 shoreline.ts 위상에서 breakerHit()로 맞춰 울린다.
+    // 위상 구동이 없을 때(오래 호출되지 않음)만 7~12초 랜덤 간격으로 대체
     this.nextBreaker -= dt;
     if (this.nextBreaker <= 0) {
       this.nextBreaker = 7 + Math.random() * 5;
-      if (p.breakerGain > 0.02) this.breaker();
+      if (p.breakerGain > 0.02 && this.t - this.lastShoreHit > 20) this.breaker();
     }
     // 거품 방울: 수중에서 랜덤 간격
     this.nextBubble -= dt;
@@ -254,8 +257,16 @@ export class AudioEngine {
     g.exponentialRampToValueAtTime(0.0001, t0 + attack + release);
   }
 
+  /** 해안 파면이 부서지는 순간(shoreline.ts 위상과 동기). power 0..1.3 */
+  breakerHit(power: number): void {
+    const ctx = this.ctx;
+    this.lastShoreHit = this.t;
+    if (!ctx || ctx.state !== 'running' || (this.params?.breakerGain ?? 0) <= 0.02) return;
+    this.breaker(power);
+  }
+
   /** 해안 쇄파: 핑크 → 밴드패스 800→400Hz 스윕, attack 1.2s, release 3.5s, 끝에 쏴아 꼬리 */
-  private breaker(): void {
+  private breaker(power = 1): void {
     const ctx = this.ctx as AudioContext;
     const t0 = ctx.currentTime;
     const bp = ctx.createBiquadFilter();
@@ -264,7 +275,7 @@ export class AudioEngine {
     bp.frequency.setValueAtTime(800, t0);
     bp.frequency.exponentialRampToValueAtTime(400, t0 + 4.5);
     const g = ctx.createGain();
-    this.env(g.gain, t0, 0.9, 1.2, 3.5);
+    this.env(g.gain, t0, 0.9 * power, 1.2, 3.5);
     bp.connect(g).connect(this.breakerBus);
     const long = ctx.createBufferSource();
     long.buffer = this.noise.pink;
@@ -277,7 +288,7 @@ export class AudioEngine {
     hp.frequency.value = 3000;
     const g2 = ctx.createGain();
     g2.gain.setValueAtTime(0.0001, t0 + 1.8);
-    g2.gain.linearRampToValueAtTime(0.25, t0 + 2.4);
+    g2.gain.linearRampToValueAtTime(0.25 * power, t0 + 2.4);
     g2.gain.exponentialRampToValueAtTime(0.0001, t0 + 4.4);
     const tail = ctx.createBufferSource();
     tail.buffer = this.noise.white;

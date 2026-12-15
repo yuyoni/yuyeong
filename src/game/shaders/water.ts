@@ -4,7 +4,8 @@
 import { DoubleSide, ShaderMaterial, UniformsLib, UniformsUtils } from 'three';
 import { MAX_WAVES } from '@/src/game/ocean/gerstner';
 import { waveFactorGlsl } from '@/src/weather/waveParams';
-import { fogGlsl, noiseGlsl } from './common';
+import { fogGlsl, noiseGlsl, voronoiGlsl } from './common';
+import { shorelineGlsl } from './shoreline';
 import { shared } from './uniforms';
 
 const vertex = /* glsl */ `
@@ -22,6 +23,7 @@ uniform vec2 uFieldOrigin;
 uniform float uFieldSize;
 uniform float uHalfSize;
 uniform float uMaxHeight;
+uniform vec2 uNoiseOffset;
 
 varying vec3 vWorld;
 varying vec3 vNormal;
@@ -29,7 +31,11 @@ varying float vJac;
 varying float vCoast;
 varying float vDepthM;
 varying float vHeight;
+varying vec2 vShoreDir;
+${noiseGlsl}
+${voronoiGlsl}
 ${waveFactorGlsl}
+${shorelineGlsl}
 
 vec2 fieldAt(vec2 xz) {
   vec2 uv = (xz - uFieldOrigin) / uFieldSize;
@@ -48,9 +54,19 @@ void main() {
   float steep = coastSteepness(field.r);
 
   float edge = 1.0;
+  float shoreH = 0.0;
+  vShoreDir = vec2(0.0);
 #ifdef NEAR
   vec2 l = abs(position.xz) / uHalfSize;
   edge = 1.0 - smoothstep(0.65, 1.0, max(l.x, l.y));
+  // 해안 파도(shoreline.ts): 파면이 해안 쪽으로 가팔라지며 밀려온다
+  if (field.r < 80.0 && field.r > -25.0) {
+    shoreH = shoreWave(xz + uNoiseOffset, field.r, uTime, shoreStrength(xz, uMaxHeight)).x * edge;
+    // 해안 방향(해안 거리가 줄어드는 방향): 거품이 이쪽으로 흐른다
+    vec2 g = vec2(fieldAt(xz + vec2(3.0, 0.0)).r - fieldAt(xz - vec2(3.0, 0.0)).r,
+                  fieldAt(xz + vec2(0.0, 3.0)).r - fieldAt(xz - vec2(0.0, 3.0)).r);
+    vShoreDir = -g / max(length(g), 1e-3);
+  }
 #endif
 
   vec3 disp = vec3(0.0);
@@ -78,6 +94,7 @@ void main() {
     nx += w.x * ka * c;
     nz += w.y * ka * c;
   }
+  disp.y += shoreH;
   wp.xyz += disp;
   vec3 dPdx = vec3(1.0 - sxx, nx, -sxz);
   vec3 dPdz = vec3(-sxz, nz, 1.0 - szz);
@@ -114,8 +131,12 @@ varying float vJac;
 varying float vCoast;
 varying float vDepthM;
 varying float vHeight;
+varying vec2 vShoreDir;
 
 ${noiseGlsl}
+${voronoiGlsl}
+${waveFactorGlsl}
+${shorelineGlsl}
 ${fogGlsl}
 
 vec3 skyColor(vec3 dir) {
@@ -180,37 +201,41 @@ void main() {
     vec3 water = mix(uDeepColor, uShallowColor, shallow);
     float diffuse = 0.35 + 0.65 * max(dot(N, uSunDir), 0.0);
     // 밤 계수 하한 0.35, 물색 하한: 화면에서 #0A2D47로 보이는 씬 값(ACES 역함수, palette.ts)
-    water *= mix(0.35, 1.0, sunAmt) * diffuse + 0.05;
+    float lit = mix(0.35, 1.0, sunAmt) * diffuse + 0.05;
+    water *= lit;
     water = max(water, vec3(0.0165, 0.0501, 0.0907));
+    // 물가: 물 두께에 따라 얕은 색 램프(#1FB5C2 → #7FE0D6) → 아주 얇으면 젖은 모래가 비친다
+    float thick = vWorld.y - shoreFloorY(vCoast, vDepthM);
+    float sandShow = 0.0;
+    if (thick < 6.0) {
+      vec3 ramp = mix(vec3(0.212, 0.745, 0.672), vec3(0.0137, 0.462, 0.539), smoothstep(0.3, 5.0, thick));
+      water = mix(ramp * lit, water, smoothstep(2.0, 6.0, thick));
+      sandShow = 1.0 - smoothstep(0.05, 0.8, thick);
+      water = mix(water, vec3(0.378, 0.314, 0.178) * lit, sandShow);
+    }
 
     // 서브서피스: 파도 마루 + 태양 역광
     float crest = smoothstep(0.25, 0.9, vHeight);
     float back = pow(max(dot(V, -vec3(uSunDir.x, 0.0, uSunDir.z)), 0.0), 2.0);
     water += vec3(0.169, 0.71, 0.69) * crest * (0.25 + 0.75 * back) * 0.35 * sunAmt;
 
-    col = mix(water, refl, F) + uSunColor * (spec + specWide) + vec3(0.6, 0.7, 0.9) * moon;
+    col = mix(water, refl, F * (1.0 - 0.7 * sandShow)) + uSunColor * (spec + specWide) + vec3(0.6, 0.7, 0.9) * moon;
 
     // 포말: 파도 마루(Jacobian) + 해안 띠
-    float n1 = vnoise(p * 0.5 + uTime * 0.2);
-    float n2 = vnoise(p * 0.12 - uTime * 0.05);
+    // 두 옥타브 + 워프: 단일 값노이즈의 동그란 반점 대신 불규칙한 조각
+    vec2 pw = p + vec2(vnoise(p * 0.13 + 4.0), vnoise(p * 0.13 - 9.0)) * 6.0;
+    float n1 = vnoise(pw * 0.5 + uTime * 0.2) * 0.6 + vnoise(pw * 1.9 - uTime * 0.3) * 0.4;
     // 마루 포말: 바람이 셀수록 임계값이 올라가 흰 파도가 많아진다
     float crestFoam = smoothstep(uFoamThreshold, uFoamThreshold - 0.2, vJac) * smoothstep(0.45, 0.75, n1);
+    // 해안 거품(shoreline.ts): 부서진 물마루 → 남은 거품이 레이스처럼 녹으며 해안으로 흐른다
     float coastFoam = 0.0;
-    // 쇄파대(60u 이내): 해안과 평행하게 밀려오는 흰 줄, 파고가 클수록 진하고 넓게
-    if (vCoast < 60.0 && vCoast > 0.0) {
-      float rough = smoothstep(0.2, 2.0, uMaxHeight);
-      float nb = vnoise(p * 0.35 + uTime * vec2(0.1, -0.08));
-      float breaker = smoothstep(0.9, 0.99, sin(vCoast * 0.22 - uTime * 0.9) * 0.5 + 0.5);
-      coastFoam = breaker * smoothstep(0.4, 0.7, nb) * (1.0 - smoothstep(20.0, 60.0, vCoast)) * (0.25 + 0.75 * rough);
+    if (vCoast < 80.0 && vCoast > -25.0) {
+      vec4 sw = shoreWave(p, vCoast, uTime, shoreStrength(vWorld.xz, uMaxHeight));
+      coastFoam = shoreFoamMask(sw.y, shoreFoamPattern(p, uTime, vShoreDir));
+      // 물과 모래 경계: 가는 거품 선
+      coastFoam = max(coastFoam, sandShow * (1.0 - sandShow) * 2.4 * smoothstep(0.35, 0.75, shoreFoamPattern(p * 1.7, uTime, vShoreDir)));
     }
-    if (vCoast < 25.0) {
-      float n3 = vnoise(p * 1.3 + uTime * vec2(0.4, -0.3));
-      float band = sin(vCoast * 0.9 - uTime * 1.4) * 0.5 + 0.5;
-      float edgeFade = 1.0 - smoothstep(2.0, 22.0, vCoast);
-      coastFoam = max(coastFoam, smoothstep(0.82, 0.97, band) * smoothstep(0.35, 0.7, n2 * 0.6 + n3 * 0.6) * edgeFade);
-      coastFoam = max(coastFoam, (1.0 - smoothstep(0.0, 2.5, vCoast)) * smoothstep(0.5, 0.85, n3) * 0.8);
-    }
-    float foam = clamp(crestFoam * (1.0 - detailFade * 0.0) + coastFoam, 0.0, 1.0);
+    float foam = clamp(crestFoam + coastFoam, 0.0, 1.0);
     vec3 foamCol = vec3(0.902, 0.969, 0.976) * mix(0.15, 1.0, sunAmt + 0.1);
     col = mix(col, foamCol, foam * 0.8);
 
