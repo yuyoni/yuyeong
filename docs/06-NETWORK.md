@@ -56,7 +56,7 @@ JSON을 쓴다(작고 디버깅이 쉬움). 필드명은 짧게 줄인다.
 
 ```ts
 // 프로필(접속 시 1:1, 이후 30초마다 브로드캐스트)
-interface HelloMsg { t: 'h'; id: string; n: string; c: string; v: 1 }
+interface HelloMsg { t: 'h'; id: string; n: string; c: string; ap?: number; v: 1 }   // ap: 아바타 외형 시드(32비트 부호 없는 정수)
 // 상태(움직이는 중 6Hz, 정지 1Hz)
 interface StateMsg {
   t: 's'; id: string; q: number;          // seq
@@ -70,6 +70,7 @@ interface ChatMsg  { t: 'c'; id: string; q: number; m: string }               //
 interface EmoteMsg { t: 'e'; id: string; q: number; k: 'wave'|'jump'|'heart'|'bubbles' }
 ```
 - **검증(수신 측)**: 타입 가드로 전부 검사한다. `lo ∈ [-180,180]`, `la ∈ [-78,78]`, `|y| ≤ 200`, `n` 2~12자, `c`는 8색 팔레트 중 하나(아니면 기본색), `m` 길이 ≤ 80, 제어문자 제거. 실패하면 무시한다.
+- **`ap`(외형 시드)**: `0 ≤ ap ≤ 2^32−1` 정수만 받는다(`parseSeed`). 없거나 잘못된 값이면 메시지 전체를 버리지 않고 `hashString(id)`로 대체한다(옛 버전 클라이언트와 호환). 같은 시드는 모든 화면에서 같은 모습(`appearanceFromSeed`).
 - **렌더링 보안**: 닉네임과 채팅은 항상 텍스트 노드로만 렌더링한다(`dangerouslySetInnerHTML` 금지).
 - **스팸 방지(수신 측)**: 피어별로 채팅 1초 1회, 이모트 0.5초 1회, 상태 15Hz 초과분은 드롭한다.
 - **텔레포트 방지 연출**: 연속된 두 상태의 거리가 (속도 상한 × 시간 × 1.5)를 넘으면 보간하지 않고 즉시 이동시키고, 거품 이펙트를 낸다(공유 링크 입수, 디버그 `/tp` 대응).

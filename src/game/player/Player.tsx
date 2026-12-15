@@ -11,12 +11,15 @@ import { EmoteFx } from '@/src/game/fx/EmoteFx';
 import { onLocalEmote, player, playerFx, triggerEmote } from './playerState';
 import { Stroke } from './PlayerController';
 import { createSwimmer } from './Swimmer';
+import { appearanceFromSeed } from './appearance';
 import { EMOTES, SwimAnimator } from './swimAnimation';
+
+const faceState = { speed: 0, breathing: false, happy: false };
 
 export function Player() {
   const profile = useGame((s) => s.profile);
-  // 피부 톤은 id로 고정, 색 변경은 아래 effect에서 반영
-  const rig = useMemo(() => createSwimmer(profile.id, profile.color), [profile.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 외형은 시드(profile.ap)로 고정, 색 변경은 아래 effect에서 반영
+  const rig = useMemo(() => createSwimmer(appearanceFromSeed(profile.ap), profile.color), [profile.ap]); // eslint-disable-line react-hooks/exhaustive-deps
   const anim = useMemo(() => new SwimAnimator(), []);
 
   useEffect(() => rig.setColor(profile.color), [rig, profile.color]);
@@ -55,6 +58,11 @@ export function Player() {
         playerFx.strokePhase = anim.phase - Math.floor(anim.phase);
         if (!anim.emote) playerFx.emote = null;
         rig.applyPose(anim.pose);
+        // 표정: 수면에서 숨쉬기(입 "o"), 하트 이모트 때 웃는 눈, 그 외 3~6초마다 깜박임
+        faceState.speed = player.speed;
+        faceState.breathing = player.depth < 0.8 && !player.airborne && player.speed < 2.5 && Math.sin(engine.time * 1.3) > 0.55;
+        faceState.happy = anim.emote === 'heart';
+        rig.update(dt, faceState);
 
         // 진행 방향(yaw)과 속도 방향 피치를 부드럽게 따라간다
         yaw = dampAngle(yaw, player.heading, 12, dt); // 약 0.25초에 이동 방향으로

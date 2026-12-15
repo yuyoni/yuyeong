@@ -28,8 +28,10 @@ import { Settings } from '@/src/ui/Settings';
 import { usePanelControl } from '@/src/ui/panelControl';
 import { usePassport } from '@/src/store/passport';
 import type { Geo } from '@/src/world/geo';
+import { randomSeed } from '@/src/game/player/appearance';
 
 const GameCanvas = dynamic(() => import('@/src/game/GameCanvas'), { ssr: false });
+const AvatarPreview = dynamic(() => import('@/src/ui/AvatarPreview').then((m) => m.AvatarPreview), { ssr: false });
 
 function placeAt(g: Geo) {
   teleportOrigin(g, player.pos);
@@ -40,6 +42,8 @@ function placeAt(g: Geo) {
 export default function App() {
   const screen = useGame((s) => s.screen);
   const setScreen = useGame((s) => s.setScreen);
+  const profile = useGame((s) => s.profile);
+  const setProfile = useGame((s) => s.setProfile);
   const [debug] = useState(isDebug);
   const [touchUi] = useState(wantsTouchUi);
   usePanelControl();
@@ -88,7 +92,17 @@ export default function App() {
         <main className="fixed inset-0 grid place-items-center">
           <div className="text-center">
             <h1 className="anim-rise text-display font-extrabold tracking-[0.3em] text-foam">유영</h1>
-            <p className="mb-6 text-body text-mist">지구의 바다를, 헤엄쳐서.</p>
+            <p className="mb-4 text-body text-mist">지구의 바다를, 헤엄쳐서.</p>
+            <div className="mb-4 flex flex-col items-center">
+              <AvatarPreview seed={profile.ap} color={profile.color} />
+              <button
+                type="button"
+                onClick={() => setProfile({ ap: randomSeed() })}
+                className="glass -mt-2 h-9 !rounded-full px-4 text-caption font-semibold text-foam hover:bg-ocean/60"
+              >
+                🎲 다시 뽑기
+              </button>
+            </div>
             <button
               onClick={() => void dive()}
               className="h-[52px] rounded-xl bg-lagoon px-10 font-bold text-abyss hover:bg-shallow active:scale-[0.97]"

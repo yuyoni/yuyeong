@@ -5,6 +5,7 @@ import { randomNickname } from '@/src/lib/nickname';
 import { STORAGE_KEYS, storage } from '@/src/lib/storage';
 import type { Geo } from '@/src/world/geo';
 import { OPEN_SEA, type RegionInfo } from '@/src/world/regions';
+import { parseSeed, randomSeed } from '@/src/game/player/appearance';
 
 export type Screen = 'start' | 'loading' | 'playing';
 
@@ -12,6 +13,8 @@ export interface Profile {
   id: string;
   name: string;
   color: string;
+  /** 아바타 외형 시드(32비트). 처음 한 번 무작위로 만들고 저장, 네트워크 Hello의 `ap` */
+  ap: number;
 }
 
 export interface Toast {
@@ -87,7 +90,11 @@ function isProfile(v: unknown): v is Profile {
 function loadProfile(): Profile {
   const saved = storage.getJSON(STORAGE_KEYS.profile, isProfile);
   const color = saved && (CAP_COLORS as readonly string[]).includes(saved.color) ? saved.color : CAP_COLORS[3];
-  return { id: saved?.id || uuid(), name: saved?.name || randomNickname(), color };
+  const ap = parseSeed(saved?.ap) ?? randomSeed();
+  const profile = { id: saved?.id || uuid(), name: saved?.name || randomNickname(), color, ap };
+  // 새로 만든 시드는 바로 저장(새로고침해도 같은 모습)
+  if (saved?.ap !== ap) storage.setJSON(STORAGE_KEYS.profile, profile);
+  return profile;
 }
 
 let toastSeq = 1;
