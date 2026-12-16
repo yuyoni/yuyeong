@@ -13,9 +13,11 @@ export const RELAY = {
 
 const CELL_RE = /^c_(\d{1,2})_(\d{1,2})$/;
 export const TEST_ROOM = 'yuyeong-test';
+/** 우주 방(클라이언트 src/net/cells.ts와 같은 이름) */
+export const SPACE_ROOM = 'space';
 
 export function isCellId(id: string): boolean {
-  if (id === TEST_ROOM) return true;
+  if (id === TEST_ROOM || id === SPACE_ROOM) return true;
   const m = CELL_RE.exec(id);
   return !!m && Number(m[1]) < 36 && Number(m[2]) < 18;
 }
@@ -55,7 +57,7 @@ export class RateLimiter {
   }
 }
 
-const TYPES = new Set(['h', 'r', 's', 'c', 'e', 'l']);
+const TYPES = new Set(['h', 'r', 's', 'S', 'c', 'e', 'l']);
 
 export type RelayDrop = 'binary' | 'size' | 'json' | 'shape' | 'spoof' | 'readonly' | 'rate';
 

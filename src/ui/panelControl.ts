@@ -1,6 +1,6 @@
 'use client';
 /**
- * 패널 단축키(M/P/Esc/H)와 입력 잠금.
+ * 패널 단축키(M/P/B/Esc/H)와 입력 잠금.
  * - 모달 패널(지도/여권/설정)이나 채팅이 열려 있으면 이동 키와 카메라 드래그/휠을 막고, 닫히면 되돌린다.
  * - 패널 열고 닫을 때 작은 "뽁" 효과음(02 문서 5절).
  */
@@ -11,7 +11,7 @@ import { input } from '@/src/input/state';
 import { useGame, type Panels } from '@/src/store/game';
 import { useHelp } from './HelpPopover';
 
-export const anyModalOpen = (p: Panels): boolean => p.map || p.passport || p.settings || p.home || p.character;
+export const anyModalOpen = (p: Panels): boolean => p.map || p.passport || p.settings || p.home || p.character || p.starbook;
 
 /** 게임 입력 허용 여부(순수): 플레이 중이고 아무 패널도 열려 있지 않을 때만 */
 export function inputAllowed(screen: string, p: Panels): boolean {
@@ -22,11 +22,12 @@ export function inputAllowed(screen: string, p: Panels): boolean {
 export function hotkeyAction(
   code: string,
   p: Panels,
-): { kind: 'toggle'; panel: 'map' | 'passport' | 'settings' | 'character' } | { kind: 'close' } | { kind: 'help' } | null {
+): { kind: 'toggle'; panel: 'map' | 'passport' | 'settings' | 'character' | 'starbook' } | { kind: 'close' } | { kind: 'help' } | null {
   if (code === 'KeyH') return { kind: 'help' };
   if (code === 'KeyM') return { kind: 'toggle', panel: 'map' };
   if (code === 'KeyP') return { kind: 'toggle', panel: 'passport' };
   if (code === 'KeyK') return { kind: 'toggle', panel: 'character' };
+  if (code === 'KeyB') return { kind: 'toggle', panel: 'starbook' };
   if (code === 'Escape') return anyModalOpen(p) ? { kind: 'close' } : { kind: 'toggle', panel: 'settings' };
   return null;
 }
