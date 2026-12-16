@@ -2,17 +2,21 @@
 import { engine } from '@/src/game/engine';
 import { useGame } from '@/src/store/game';
 import { TESLA_CAP_SCORE, useRewards } from '@/src/store/rewards';
-import { speakJwe } from '../moonRabbits/rabbitState';
+import { speak } from '../voice';
 import { spaceSfx } from '../audio/spaceSfx';
 import { ELON, elonRt, useElon } from './elonState';
 
 let offerTimer: number | null = null;
 
-/** 일론 목소리: 낮은 음높이(브라우저 음성 합성) */
+/** 일론 목소리: 남자 한국어 목소리(voice.ts), 없으면 가장 낮은 음높이 */
+export function elonSpeak(text: string, delayMs = 0): void {
+  speak(text, { kind: 'male', pitch: 0.85, rate: 1, delayMs });
+}
+
 function elonSays(text: string, delayMs = 0): void {
   elonRt.bubble = text;
   elonRt.talkAt = engine.time + delayMs / 1000;
-  speakJwe(0.7, delayMs, text);
+  elonSpeak(text, delayMs);
 }
 
 export function talkToElon(): void {

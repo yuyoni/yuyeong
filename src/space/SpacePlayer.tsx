@@ -82,8 +82,9 @@ export function SpacePlayer() {
           const toast = useGame.getState().pushToast;
           if (e === 'cruiseOn') toast({ title: '🚀 돌진!', sub: 'Q나 S로 멈춰요', key: 'space-cruise', ttl: 2200 });
           else if (e === 'cruiseMoon') toast({ title: '🌙 달이 가까워서 돌진을 멈췄어요', key: 'space-cruise-moon', ttl: 2500 });
+          else if (e === 'cruiseWakppu') toast({ title: '🫧 왁뿌 행성이 가까워서 돌진을 멈췄어요', key: 'space-cruise-wakppu', ttl: 2500 });
           else if (e === 'cruiseMars') toast({ title: '🔴 화성이 가까워서 돌진을 멈췄어요', key: 'space-cruise-mars', ttl: 2500 });
-          else if (e === 'land')
+          else if (e === 'land' && ctrl.ground !== 'wakppu')
             toast({
               title: ctrl.ground === 'mars' ? '🔴 화성에 내려왔어요!' : '🌙 달에 내려왔어요!',
               sub: 'WASD 걷기 · Space 점프 · Space 꾹 누르면 다시 우주로',
@@ -92,6 +93,8 @@ export function SpacePlayer() {
             });
           else if (e === 'sprintOn') toast({ title: ctrl.ground === 'mars' ? '🏃 화성 위를 질주!' : '🐇 달 위를 질주!', sub: 'Q나 S로 멈춰요', key: 'moon-sprint', ttl: 2000 });
           else if (e === 'liftoff') toast({ title: '🌌 다시 우주 유영!', key: 'moon-liftoff', ttl: 2000 });
+          // 왁뿌 행성 발소리는 빠지직(WakppuPlanet)이 대신한다
+          if (e === 'step' && ctrl.walking && ctrl.ground === 'wakppu') continue;
           spaceSfx.emit(e);
         }
         // 이모트(1~4). 돌고래 점프는 물 위 전용이라 건너뛴다

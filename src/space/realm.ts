@@ -18,7 +18,7 @@ import { useGame } from '@/src/store/game';
 import { useSettings } from '@/src/store/settings';
 import type { Geo } from '@/src/world/geo';
 import { createSample } from '@/src/world/WorldData';
-import { SPACE, dirToGeo, geoToDir, marsCenter, moonCenter, positionAbove, sunDirectionAt } from './spaceMath';
+import { SPACE, dirToGeo, geoToDir, marsCenter, moonCenter, positionAbove, sunDirectionAt, wakppuCenter } from './spaceMath';
 
 export { useRealm, spaceFlight, type Realm } from './flightState';
 
@@ -74,6 +74,7 @@ export async function launchToSpace(opts: { faceMoon?: boolean } = {}): Promise<
   sunDirectionAt(useSettings.getState().sky, new Date(), geo, debugState.timeOverride, f.sun);
   moonCenter(f.ctrl.moon);
   marsCenter(f.ctrl.mars);
+  wakppuCenter(f.ctrl.wakppu);
   const view = opts.faceMoon ? moonView(pos, f.ctrl.moon) : launchView(geo);
   input.yaw = view.yaw;
   input.pitch = view.pitch;

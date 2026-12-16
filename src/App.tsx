@@ -42,6 +42,7 @@ import { usePanelControl } from '@/src/ui/panelControl';
 import { usePassport } from '@/src/store/passport';
 import type { Geo } from '@/src/world/geo';
 import { lookKey } from '@/src/game/player/appearance';
+import { wakppuRt } from '@/src/space/wakppu/wakppuState';
 import { CharacterPanel } from '@/src/ui/CharacterPanel';
 import { resolveRandomSpawn, spawnToastTitle } from '@/src/game/spawn';
 import type { SpawnOption } from '@/src/store/game';
@@ -142,7 +143,7 @@ function Game() {
   useEffect(() => {
     if (debug || netDebug) {
       // 디버그 전용 콘솔 핸들(자동 검증용)
-      (window as unknown as Record<string, unknown>).__yy = { player, engine, input, useGame, useSettings, useQuality, usePassport, cameraState, underwaterState, audio, weatherState, remotePeers, shared, decorStats, creatureStats, creatureList: () => creatureDebug.list(), bubbleApi, net, spaceFlight, useStarbook,
+      (window as unknown as Record<string, unknown>).__yy = { player, engine, input, useGame, useSettings, useQuality, usePassport, cameraState, underwaterState, audio, weatherState, remotePeers, shared, decorStats, creatureStats, creatureList: () => creatureDebug.list(), bubbleApi, net, spaceFlight, useStarbook, wakppuRt,
         // 디버그: 지금 위치 주변 바다생물 스폰(Phase A)
         creaturesNear: () => spawnsNear(player.geo.lat, player.geo.lon, Date.now(), worldSpawnEnv(engine.world)) };
     }

@@ -4,7 +4,7 @@
  * 지구/달/화성 표면은 밀어낸다(통과 불가). 달·화성에 내려앉으면 표면을 걷는다.
  */
 import { damp } from '@/src/lib/math';
-import { SPACE, altitudeOf, createFrame, groundRadius, localFrame, type Frame, type Ground, type Vec3 } from './spaceMath';
+import { GROUNDS, SPACE, altitudeOf, createFrame, groundRadius, localFrame, type Frame, type Ground, type Vec3 } from './spaceMath';
 
 export interface SpaceControls {
   /** Q(엣지): 돌진 켜기/끄기 */
@@ -19,7 +19,7 @@ export interface SpaceControls {
   camPitch: number;
 }
 
-export type SpaceEvent = 'cruiseOn' | 'cruiseOff' | 'cruiseMoon' | 'cruiseMars' | 'land' | 'jump' | 'touchdown' | 'liftoff' | 'step' | 'sprintOn' | 'sprintOff';
+export type SpaceEvent = 'cruiseOn' | 'cruiseOff' | 'cruiseMoon' | 'cruiseMars' | 'cruiseWakppu' | 'land' | 'jump' | 'touchdown' | 'liftoff' | 'step' | 'sprintOn' | 'sprintOff';
 
 /** 몸이 천체 표면에서 떨어져 있어야 하는 거리(u) */
 const CLEARANCE = 1.2;
@@ -29,6 +29,7 @@ export class SpaceController {
   readonly vel: Vec3 = { x: 0, y: 0, z: 0 };
   readonly moon: Vec3 = { x: 0, y: 0, z: -SPACE.moonDist };
   readonly mars: Vec3 = { x: 0, y: SPACE.marsDist, z: 0 };
+  readonly wakppu: Vec3 = { x: SPACE.wakppuDist, y: 0, z: 0 };
   speed = 0;
   /** 지표 위 고도(u) */
   altitude: number = SPACE.launchAlt;
@@ -77,7 +78,7 @@ export class SpaceController {
 
   /** 걷는 천체의 중심 */
   groundCenter(g: Ground = this.ground): Vec3 {
-    return g === 'mars' ? this.mars : this.moon;
+    return g === 'mars' ? this.mars : g === 'wakppu' ? this.wakppu : this.moon;
   }
 
   /** 달·화성 위 걷기 1프레임 */
@@ -179,7 +180,16 @@ export class SpaceController {
 
   /** 가장 가까운 걸을 수 있는 천체 */
   nearestGround(): Ground {
-    return this.gap('mars') < this.gap('moon') ? 'mars' : 'moon';
+    let best: Ground = 'moon';
+    let bestGap = Infinity;
+    for (const g of GROUNDS) {
+      const d = this.gap(g);
+      if (d < bestGap) {
+        best = g;
+        bestGap = d;
+      }
+    }
+    return best;
   }
 
   update(dt: number, c: SpaceControls): void {
@@ -208,7 +218,7 @@ export class SpaceController {
     // ── 돌진 토글(Q) / 뒤로(S) 누르면 해제 / 달·화성 가까이서 자동 해제 ──
     const near = this.nearestGround();
     const nearGap = this.gap(near);
-    const stopEv: SpaceEvent = near === 'mars' ? 'cruiseMars' : 'cruiseMoon';
+    const stopEv: SpaceEvent = near === 'mars' ? 'cruiseMars' : near === 'wakppu' ? 'cruiseWakppu' : 'cruiseMoon';
     if (c.cruiseToggle) {
       if (this.cruising) {
         this.cruising = false;
@@ -249,6 +259,7 @@ export class SpaceController {
     this.collide(p, v, 0, 0, 0, SPACE.earthR);
     this.collide(p, v, this.moon.x, this.moon.y, this.moon.z, SPACE.moonR);
     this.collide(p, v, this.mars.x, this.mars.y, this.mars.z, SPACE.marsR);
+    this.collide(p, v, this.wakppu.x, this.wakppu.y, this.wakppu.z, SPACE.wakppuR);
     this.speed = Math.hypot(v.x, v.y, v.z);
     this.altitude = altitudeOf(p);
     // 달·화성 표면에 내려앉으면 걷기

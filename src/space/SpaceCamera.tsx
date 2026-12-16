@@ -7,9 +7,7 @@ import { damp, smoothstep } from '@/src/lib/math';
 import { input } from '@/src/input/state';
 import { ORDER, registerSystem } from '@/src/game/systems';
 import { useSettings } from '@/src/store/settings';
-import { SPACE, createFrame, dirToView, groundRadius, localFrame, viewDir, type Ground } from './spaceMath';
-
-const GROUNDS: readonly Ground[] = ['moon', 'mars'];
+import { GROUNDS, SPACE, createFrame, dirToView, groundRadius, localFrame, viewDir } from './spaceMath';
 import { spaceFlight } from './flightState';
 import { LAYOUT, photoActive, rabbitRt, spotToWorld } from './moonRabbits/rabbitState';
 

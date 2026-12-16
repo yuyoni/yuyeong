@@ -23,6 +23,9 @@ export const SPACE = {
   /** 화성: 중심 거리/반지름(u). 달보다 멀지만 Q 돌진으로 6초쯤(표면 사이 약 14,500km) */
   marsDist: 3600,
   marsR: 300,
+  /** 왁뿌 행성: 중심 거리/반지름(u). 달과 화성 사이 거리 */
+  wakppuDist: 2700,
+  wakppuR: 240,
   /** 별자리 조각을 둘 수 있는 가장 먼 거리(u) */
   maxFragDist: 4200,
   /** 이동 속도(u/s). cruise: Q 돌진 */
@@ -129,9 +132,20 @@ export function marsCenter(out: Vec3): Vec3 {
   return positionAbove(MARS_GEO, SPACE.marsDist - SPACE.earthR, out);
 }
 
+/**
+ * 왁뿌 행성 중심. 북태평양 상공(북위 40°, 서경 150°)에 고정: 달(동쪽 하늘)·화성(남아메리카 위)과 떨어진 북쪽 하늘.
+ * 표면 전체가 왁뿌볼(얇은 왁스 껍질 + 말랑한 속)이라 밟으면 빠지직 갈라진다.
+ */
+export const WAKPPU_GEO: Geo = { lat: 40, lon: -150 };
+
+export function wakppuCenter(out: Vec3): Vec3 {
+  return positionAbove(WAKPPU_GEO, SPACE.wakppuDist - SPACE.earthR, out);
+}
+
 /** 걸을 수 있는 천체 */
-export type Ground = 'moon' | 'mars';
-export const groundRadius = (g: Ground): number => (g === 'mars' ? SPACE.marsR : SPACE.moonR);
+export type Ground = 'moon' | 'mars' | 'wakppu';
+export const GROUNDS: readonly Ground[] = ['moon', 'mars', 'wakppu'];
+export const groundRadius = (g: Ground): number => (g === 'mars' ? SPACE.marsR : g === 'wakppu' ? SPACE.wakppuR : SPACE.moonR);
 
 /**
  * 구 표면 위 지역 좌표계(오른쪽 R, 위 n, 뒤 B = R × n). 카메라 yaw/pitch를 이 기준으로 해석하면
