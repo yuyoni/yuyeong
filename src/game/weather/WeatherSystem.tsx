@@ -54,6 +54,7 @@ export function WeatherSystem() {
 
       setWaveWeather(cur);
       oceanWeather.wind = cur.wind;
+      oceanWeather.windDir = cur.windDir;
       shared.uRain.value = cur.rain;
       shared.uCloud.value = cur.cloud;
 
