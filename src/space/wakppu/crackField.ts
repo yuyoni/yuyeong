@@ -3,6 +3,7 @@
  * 발자국·착지마다 "충격"을 하나 남긴다: 행성 중심 기준 방향, 생긴 시각, 크기(u), 무늬 시드.
  * 셰이더가 충격마다 보로노이 조각 금 + 방사형 긴 금을 그리고, 금 사이로 말랑한 속이 보인다.
  * 최근 CRACK_MAX개만 남긴다(가장 오래된 것부터 덮어쓴다). 그래서 걸어온 길이 갈라진 채로 남는다.
+ * 소리는 crackSynth.ts.
  */
 import type { Vec3 } from '../spaceMath';
 
@@ -58,45 +59,4 @@ export class CrackField {
     this.count = 0;
     this.dirty = true;
   }
-}
-
-/**
- * "빠지직" 소리 설계(순수): 날카로운 첫 "빠" + 잘게 부서지는 "지직" 딸깍들 + 마지막 말랑한 "뿍".
- * intensity 0..1: 클수록 딸깍이 많고 길고 낮아진다(큰 조각이 갈라지는 소리).
- */
-export interface Click {
-  /** 시작(초, 지금부터) */
-  t: number;
-  dur: number;
-  /** 대역 통과 중심 주파수(Hz) */
-  f: number;
-  vol: number;
-}
-export interface CrackleSound {
-  clicks: Click[];
-  /** 첫 "빠"(고역 노이즈) 세기 */
-  snap: number;
-  /** 말랑한 속 "뿍"(저역): 시각, 세기 */
-  squishAt: number;
-  squish: number;
-}
-
-export function crackleSound(intensity: number, rng: () => number): CrackleSound {
-  const k = Math.max(0, Math.min(1, intensity));
-  const n = Math.round(5 + k * 22);
-  const span = 0.07 + k * 0.3;
-  const clicks: Click[] = [];
-  for (let i = 0; i < n; i++) {
-    // 앞쪽에 몰린다(처음 갈라질 때 가장 촘촘): t = span · u²
-    const u = rng();
-    const t = span * u * u;
-    clicks.push({
-      t,
-      dur: 0.004 + rng() * 0.012,
-      f: 1800 + rng() * (5200 - k * 1800),
-      vol: (0.25 + rng() * 0.75) * (1 - (t / span) * 0.6) * (0.5 + k * 0.5),
-    });
-  }
-  clicks.sort((a, b) => a.t - b.t);
-  return { clicks, snap: 0.35 + k * 0.65, squishAt: span * 0.55, squish: 0.15 + k * 0.45 };
 }

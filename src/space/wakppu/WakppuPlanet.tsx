@@ -331,7 +331,7 @@ export function WakppuPlanet() {
               spaceSfx.emit('pop', B.r / 2.3);
               spawnShards(tmpV.copy(B.c).addScaledVector(B.up, B.r * 0.6), B.up, 22, ty.shell, ty.shell2, 4 + B.r);
               useGame.getState().pushToast({ title: `${ty.emoji} ${ty.name} 왁뿌볼 와장창!`, key: 'wakppu-pop', ttl: 2200 });
-            } else spaceSfx.emit('crack', 0.55 + B.r * 0.1);
+            } else spaceSfx.emit('snap', 0.5 + B.r * 0.2);
             if (stomp) {
               // 말랑한 속에 튕겨 오른다
               if (ctrl.walking) ctrl.hopV = Math.max(ctrl.hopV, BALL.bounceV);

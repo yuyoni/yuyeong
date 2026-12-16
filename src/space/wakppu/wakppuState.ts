@@ -34,5 +34,5 @@ export function wakppuImpact(dirFromCenter: Vec3, kind: ImpactKind, time: number
   const im = IMPACT[kind];
   wakppuRt.seed = (wakppuRt.seed * 16807) % 2147483647;
   wakppuRt.field.add(dirFromCenter, im.r * (0.85 + ((wakppuRt.seed % 1000) / 1000) * 0.3), time, (wakppuRt.seed % 9973) / 9973);
-  if (im.loud > 0) spaceSfx.emit('crack', im.loud);
+  if (im.loud > 0) spaceSfx.emit(kind === 'jump' || kind === 'land' ? 'crackBig' : 'crack', im.loud);
 }

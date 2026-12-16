@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { SpaceController, type SpaceControls } from '@/src/space/SpaceController';
 import { SPACE, marsCenter, moonCenter, wakppuCenter, type Vec3 } from '@/src/space/spaceMath';
 import { CONSTELLATIONS, fragmentPosition } from '@/src/space/constellations';
-import { CRACK_MAX, CrackField, IMPACT, crackleSound, stepKind } from '@/src/space/wakppu/crackField';
+import { CRACK_MAX, CrackField, IMPACT, stepKind } from '@/src/space/wakppu/crackField';
+import { crackPlan, renderCrack, type CrackVoice } from '@/src/space/wakppu/crackSynth';
 import { WAKPPU_TYPES, ZONE_COUNT, buildBalls, buildZones, zoneAt } from '@/src/space/wakppu/wakppuTypes';
 import { pickVoice } from '@/src/space/voice';
 import { mulberry32 } from '@/src/game/player/appearance';
@@ -14,7 +15,6 @@ const unit = (a: Vec3): Vec3 => {
   return { x: a.x / l, y: a.y / l, z: a.z / l };
 };
 const idle: SpaceControls = { forward: 0, strafe: 0, up: 0, fast: false, camYaw: 0, camPitch: 0 };
-const rng = mulberry32(7);
 
 describe('왁뿌 행성 위치', () => {
   it('달·화성·지구와 충분히 떨어져 있고 별자리 조각을 삼키지 않는다', () => {
@@ -102,19 +102,73 @@ describe('균열', () => {
     expect(IMPACT.sprint.r).toBeLessThan(IMPACT.jump.r);
     expect(IMPACT.remote.loud).toBe(0);
   });
-  it('빠지직 소리: 셀수록 딸깍이 많고 길다, 시간순, 앞쪽에 몰린다', () => {
-    const soft = crackleSound(0.2, rng);
-    const hard = crackleSound(1, rng);
-    expect(hard.clicks.length).toBeGreaterThan(soft.clicks.length);
-    const end = (s: typeof soft) => s.clicks[s.clicks.length - 1].t;
-    expect(end(hard)).toBeGreaterThan(end(soft));
-    for (const s of [soft, hard]) {
-      for (let i = 1; i < s.clicks.length; i++) expect(s.clicks[i].t).toBeGreaterThanOrEqual(s.clicks[i - 1].t);
-      const half = s.clicks.filter((c) => c.t < end(s) / 2).length;
-      expect(half).toBeGreaterThan(s.clicks.length / 2);
-      for (const c of s.clicks) expect(c.f).toBeGreaterThan(1000);
+});
+
+describe('왁뿌 소리(빠삭·빠자작·뽀드득)', () => {
+  const SR = 48000;
+  const energy = (x: Float32Array, from = 0, to = x.length) => {
+    let e = 0;
+    for (let i = from; i < to; i++) e += x[i] * x[i];
+    return e;
+  };
+  /** 300Hz 아래(물기·출렁임) 에너지 비율: 1극 저역 통과 */
+  const lowRatio = (x: Float32Array) => {
+    const a = Math.exp((-2 * Math.PI * 300) / SR);
+    let y = 0;
+    let el = 0;
+    for (let i = 0; i < x.length; i++) {
+      y = a * y + (1 - a) * x[i];
+      el += y * y;
     }
-    expect(hard.snap).toBeGreaterThan(soft.snap);
+    return el / energy(x);
+  };
+  /** 영점 교차율(높을수록 밝고 마른 소리) */
+  const zcr = (x: Float32Array) => {
+    let n = 0;
+    let c = 0;
+    for (let i = 1; i < x.length; i++) {
+      if (Math.abs(x[i]) < 1e-4) continue;
+      c++;
+      if (Math.sign(x[i]) !== Math.sign(x[i - 1])) n++;
+    }
+    return n / c;
+  };
+  const voices: CrackVoice[] = ['snap', 'crackle', 'crunch'];
+  it('세 목소리 모두: 값이 유한, 최대 1, 물기(300Hz 아래) 거의 없음, 밝고 마른 소리', () => {
+    for (const v of voices)
+      for (const k of [0, 0.5, 1]) {
+        const x = renderCrack(v, k, SR, mulberry32(11));
+        expect(x.every(Number.isFinite)).toBe(true);
+        expect(Math.max(...x.map(Math.abs))).toBeCloseTo(1, 5);
+        expect(lowRatio(x)).toBeLessThan(0.05);
+        expect(zcr(x)).toBeGreaterThan(0.12);
+      }
+  });
+  it('빠삭!: 소리 대부분이 처음 40ms 안(짧고 날카롭다), 첫 3ms가 가장 세다', () => {
+    const x = renderCrack('snap', 0.8, SR, mulberry32(3));
+    expect(energy(x, 0, SR * 0.04) / energy(x)).toBeGreaterThan(0.8);
+    const first = Math.max(...x.slice(0, SR * 0.003).map(Math.abs));
+    expect(first).toBeCloseTo(1, 5);
+  });
+  it('빠자작: 세게 밟을수록 길고, 뒤쪽에도 딸깍이 남아 있다', () => {
+    const soft = renderCrack('crackle', 0.1, SR, mulberry32(5));
+    const hard = renderCrack('crackle', 1, SR, mulberry32(5));
+    expect(hard.length).toBeGreaterThan(soft.length * 1.8);
+    expect(energy(hard, Math.floor(hard.length / 2)) / energy(hard)).toBeGreaterThan(0.02);
+  });
+  it('뽀드득: 알갱이가 0.1초 넘게 이어지고(눈 밟는 길이), 처음 40ms에 다 몰리지 않는다', () => {
+    const x = renderCrack('crunch', 0.6, SR, mulberry32(9));
+    expect(x.length / SR).toBeGreaterThan(0.12);
+    expect(energy(x, Math.floor(SR * 0.04)) / energy(x)).toBeGreaterThan(0.3);
+  });
+  it('상황별 구성: 걸음은 뽀드득 기본, 착지는 셋 다, 와장창은 빠삭+빠자작', () => {
+    const rng = mulberry32(1);
+    for (let i = 0; i < 20; i++) expect(crackPlan('step', 0.3, rng).some((l) => l.voice === 'crunch')).toBe(true);
+    const fast = crackPlan('step', 0.7, rng).map((l) => l.voice);
+    expect(fast).toContain('snap');
+    expect(new Set(crackPlan('big', 1, rng).map((l) => l.voice))).toEqual(new Set(['snap', 'crackle', 'crunch']));
+    expect(crackPlan('pop', 1, rng).map((l) => l.voice)).toEqual(expect.arrayContaining(['snap', 'crackle']));
+    expect(crackPlan('snap', 0.5, rng)[0].voice).toBe('snap');
   });
 });
 
