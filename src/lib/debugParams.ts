@@ -7,6 +7,7 @@
  *  - time=<0~24>             : 시각 고정(/time과 같음)
  *  - autostart=1             : 시작 화면을 건너뛰고 바로 입수
  *  - seed=<uint32>           : 턴테이블 외형 시드
+ *  - water=wire|normal|lod|fresnel|height|foam : 수면 진단 뷰(05 문서 4.6)
  */
 export interface DebugView {
   scene: 'avatar' | null;
@@ -16,6 +17,34 @@ export interface DebugView {
   time: number | null;
   autostart: boolean;
   seed: number | null;
+  water: WaterView;
+}
+
+export const WATER_VIEWS = ['wire', 'normal', 'lod', 'fresnel', 'height', 'foam'] as const;
+export type WaterView = (typeof WATER_VIEWS)[number] | null;
+
+/** 셰이더 uWaterView 값(0 = 일반, wire는 머티리얼 wireframe + 일반 셰이딩) */
+export function waterViewIndex(v: WaterView): number {
+  switch (v) {
+    case 'normal':
+      return 1;
+    case 'lod':
+      return 2;
+    case 'fresnel':
+      return 3;
+    case 'height':
+      return 4;
+    case 'foam':
+      return 5;
+    default:
+      return 0;
+  }
+}
+
+/** 지금 URL의 수면 진단 뷰(서버 렌더/디버그 아님이면 null) */
+export function currentWaterView(): WaterView {
+  if (typeof window === 'undefined') return null;
+  return parseDebugView(window.location.search).water;
 }
 
 const num = (v: string | null, lo: number, hi: number): number | null => {
@@ -28,7 +57,7 @@ const num = (v: string | null, lo: number, hi: number): number | null => {
 export function parseDebugView(search: string): DebugView {
   const q = new URLSearchParams(search);
   const debug = q.get('debug') === '1';
-  const empty: DebugView = { scene: null, depth: null, pitchDeg: null, yawDeg: null, time: null, autostart: false, seed: null };
+  const empty: DebugView = { scene: null, depth: null, pitchDeg: null, yawDeg: null, time: null, autostart: false, seed: null, water: null };
   if (!debug) return empty;
   const d = q.get('depth');
   const seed = num(q.get('seed'), 0, 0xffffffff);
@@ -40,6 +69,7 @@ export function parseDebugView(search: string): DebugView {
     time: num(q.get('time'), 0, 24),
     autostart: q.get('autostart') === '1',
     seed: seed === null ? null : Math.floor(seed),
+    water: (WATER_VIEWS as readonly string[]).includes(q.get('water') ?? '') ? (q.get('water') as WaterView) : null,
   };
 }
 

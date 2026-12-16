@@ -35,7 +35,8 @@ describe('외형 비트 패킹', () => {
     for (const seed of [1, 42, 123456789, 0x9fffffff]) {
       const old = appearanceFromSeed(seed);
       const now = appearanceFromAp(seed);
-      expect({ ...now, height: 0 }).toEqual({ ...old, height: 0 });
+      // 예전 시드엔 수영모 로고가 없다(null)
+      expect({ ...now, height: 0 }).toEqual({ ...old, height: 0, capLogo: null });
       expect(Math.abs(now.height - old.height)).toBeLessThanOrEqual(0.16 / 14 + 1e-9);
     }
   });
@@ -67,7 +68,8 @@ describe('프로필 마이그레이션', () => {
   it('look이 있으면 그대로, 저장 안 함', () => {
     const look = { ...DEFAULT_LOOK, skin: 5 };
     const { profile, changed } = migrateProfile({ id: 'a', name: '고래', color: '#FF7A6B', look }, id);
-    expect(profile.look).toEqual(look);
+    // 로고 필드가 없던 저장값은 0으로 채워진다(외형 키는 같다)
+    expect(profile.look).toEqual({ ...look, capLogo: 0 });
     expect(changed).toBe(false);
   });
   it('저장값 없음 → 새 프로필', () => {
@@ -78,5 +80,5 @@ describe('프로필 마이그레이션', () => {
 });
 
 it('K = 캐릭터 패널', () => {
-  expect(hotkeyAction('KeyK', { map: false, passport: false, settings: false, home: false, character: false, chat: false })).toEqual({ kind: 'toggle', panel: 'character' });
+  expect(hotkeyAction('KeyK', { map: false, passport: false, settings: false, home: false, character: false, starbook: false, chat: false })).toEqual({ kind: 'toggle', panel: 'character' });
 });

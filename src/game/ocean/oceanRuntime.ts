@@ -6,7 +6,7 @@ import { LocalField } from '@/src/world/LocalField';
 import { DEG } from '@/src/lib/constants';
 import { wrapLon } from '@/src/lib/math';
 import { foamThreshold, setPhases } from '@/src/weather/waveParams';
-import { SLOTS, modPhases } from './spectrum';
+import { SLOTS, modPhases, waveWobble } from './spectrum';
 import { MAX_WAVES, ampAt, coastSteepness, moveAnchor, phaseTracker, rebaseAnchor, waveHeight, waveSet, waveState } from './gerstner';
 
 export const field = new LocalField(256, 3000);
@@ -63,15 +63,16 @@ export function updateOcean(dt: number, px: number, pz: number, waveCount: numbe
   phaseTracker.update(waveSet, dt, gx, gz, tAbs);
   setPhases(engine.originShift.x, engine.originShift.z, tAbs % 100000, waveState.setPhase);
   modPhases(engine.originShift.x, engine.originShift.z, tAbs % 1000000, waveState.modPhase);
+  waveWobble(tAbs, waveState.ampWob, waveState.phaseWob);
 
   const u = shared;
   // 진폭 내림차순으로 업로드: 낮은 프리셋은 앞쪽(큰 파)만, 수평선 링은 앞 2개
   for (let j = 0; j < MAX_WAVES; j++) {
     const i = waveSet.order[j];
     u.uWaves.value[j].set(waveSet.dx[i], waveSet.dz[i], waveSet.k[i]);
-    u.uWaveA.value[j] = waveSet.a[i];
+    u.uWaveA.value[j] = waveSet.a[i] * waveState.ampWob[i];
     u.uWaveQ.value[j] = waveSet.q[i];
-    u.uPhase.value[j] = phaseTracker.phase[i];
+    u.uPhase.value[j] = phaseTracker.phase[i] + waveState.phaseWob[i];
     u.uWaveMod.value[j].set(SLOTS[i].modA, SLOTS[i].modB);
   }
   const mp = waveState.modPhase;
@@ -88,7 +89,7 @@ export function updateOcean(dt: number, px: number, pz: number, waveCount: numbe
   u.uChopCap.value = waveState.chopCap;
   u.uMaxHeight.value = Math.max(0.05, waveSet.sumA);
   let s2 = 0;
-  for (let j = 0; j < Math.min(waveCount, MAX_WAVES); j++) s2 += waveSet.a[waveSet.order[j]] ** 2;
+  for (let j = 0; j < Math.min(waveCount, MAX_WAVES); j++) s2 += (waveSet.a[waveSet.order[j]] * waveState.ampWob[waveSet.order[j]]) ** 2;
   u.uHeightScale.value = Math.max(0.05, Math.sqrt(2 * s2));
   u.uFoamThreshold.value = foamThreshold(oceanWeather.wind);
   u.uNoiseOffset.value.set(mod(engine.originShift.x), mod(engine.originShift.z));

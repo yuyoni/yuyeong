@@ -3,7 +3,7 @@
  * `id`는 탭마다 새로 만드는 네트워크 sessionId(프로필 id 아님).
  */
 import { CAP_COLORS, CHAT, LAT_LIMIT } from '@/src/lib/constants';
-import { parseSeed } from '@/src/game/player/appearance';
+import { isCapLogo, parseSeed } from '@/src/game/player/appearance';
 import type { EmoteKind } from '@/src/game/player/swimAnimation';
 
 /** 2: hello의 ap가 비트 패킹된 명시적 외형(상위 4비트 0xA). 태그가 없으면 예전 시드 */
@@ -18,6 +18,8 @@ export interface HelloMsg {
   c: string;
   ap: number;
   v: number;
+  /** 수영모 로고(CAP_LOGOS 인덱스, 없으면 0). 옛 클라이언트는 이 필드를 무시한다 */
+  cl?: number;
 }
 /** hello 요청: to(sessionId)에게 hello를 다시 보내 달라 */
 export interface HelloReqMsg {
@@ -39,6 +41,23 @@ export interface StateMsg {
   vz: number;
   a: 0 | 1 | 2 | 3 | 4;
 }
+/** 우주 상태(지구 중심 좌표 u). 우주에 있는 사람끼리만 'space' 방에서 주고받는다 */
+export interface SpaceStateMsg {
+  t: 'S';
+  id: string;
+  q: number;
+  x: number;
+  y: number;
+  z: number;
+  h: number;
+  p: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  a: 0 | 1 | 2 | 3 | 4;
+}
+/** 우주 좌표·속도 상한(별자리 조각 4200u + 여유, 돌진 420u/s + 여유) */
+export const SPACE_LIMITS = { pos: 20000, vel: 600 } as const;
 export interface ChatMsg {
   t: 'c';
   id: string;
@@ -58,7 +77,7 @@ export interface LeaveMsg {
   x?: 1;
 }
 
-export type NetMsg = HelloMsg | HelloReqMsg | StateMsg | ChatMsg | EmoteMsg | LeaveMsg;
+export type NetMsg = HelloMsg | HelloReqMsg | StateMsg | SpaceStateMsg | ChatMsg | EmoteMsg | LeaveMsg;
 export type MsgType = NetMsg['t'];
 
 const EMOTE_KINDS: readonly EmoteKind[] = ['wave', 'jump', 'heart', 'bubbles'];
@@ -111,7 +130,7 @@ export function parseMsg(raw: unknown): ParseResult {
       if (typeof v.n !== 'string') return fail('shape');
       const n = cleanText(v.n);
       if (n.length < 2 || n.length > 12) return fail('text');
-      return { ok: true, msg: { t: 'h', id, n, c: paletteColor(v.c), ap: parseSeed(v.ap) ?? -1, v: int(v.v, 0, 1000) ? v.v : 0 } };
+      return { ok: true, msg: { t: 'h', id, n, c: paletteColor(v.c), ap: parseSeed(v.ap) ?? -1, v: int(v.v, 0, 1000) ? v.v : 0, cl: isCapLogo(v.cl) ? v.cl : 0 } };
     }
     case 'r':
       if (!isSessionId(v.to)) return fail('id');
@@ -125,6 +144,19 @@ export function parseMsg(raw: unknown): ParseResult {
       return {
         ok: true,
         msg: { t: 's', id, q: v.q, lo: v.lo, la: v.la, y: v.y, h: v.h, p: v.p, vx: v.vx, vy: v.vy, vz: v.vz, a: v.a as StateMsg['a'] },
+      };
+    }
+    case 'S': {
+      if (!int(v.q, 0, Number.MAX_SAFE_INTEGER)) return fail('shape');
+      const P = SPACE_LIMITS.pos;
+      const V = SPACE_LIMITS.vel;
+      if (!num(v.x, -P, P) || !num(v.y, -P, P) || !num(v.z, -P, P)) return fail('range');
+      if (!num(v.h, -10, 10) || !num(v.p, -4, 4)) return fail('range');
+      if (!num(v.vx, -V, V) || !num(v.vy, -V, V) || !num(v.vz, -V, V)) return fail('range');
+      if (!int(v.a, 0, 4)) return fail('range');
+      return {
+        ok: true,
+        msg: { t: 'S', id, q: v.q, x: v.x, y: v.y, z: v.z, h: v.h, p: v.p, vx: v.vx, vy: v.vy, vz: v.vz, a: v.a as SpaceStateMsg['a'] },
       };
     }
     case 'c': {
@@ -173,6 +205,32 @@ export function makeState(
   };
 }
 
+/** 우주 상태 메시지(위치·속도 2자리, 각도 3자리) */
+export function makeSpaceState(
+  id: string,
+  q: number,
+  s: { x: number; y: number; z: number; yaw: number; pitch: number; vx: number; vy: number; vz: number; stroke: number },
+): SpaceStateMsg {
+  const a = Math.max(0, Math.min(4, Math.round(s.stroke))) as SpaceStateMsg['a'];
+  const P = SPACE_LIMITS.pos;
+  const V = SPACE_LIMITS.vel;
+  const cp = (x: number) => Math.max(-P, Math.min(P, r(x, 2)));
+  const cv = (x: number) => Math.max(-V, Math.min(V, r(x, 2)));
+  return {
+    t: 'S',
+    id,
+    q,
+    x: cp(s.x),
+    y: cp(s.y),
+    z: cp(s.z),
+    h: r(Math.atan2(Math.sin(s.yaw), Math.cos(s.yaw)), 3),
+    p: r(Math.max(-4, Math.min(4, s.pitch)), 3),
+    vx: cv(s.vx),
+    vy: cv(s.vy),
+    vz: cv(s.vz),
+    a,
+  };
+}
 /** 송신 주기(ms): 이동 6Hz, 표류 3Hz, 정지 1Hz, 백그라운드 1Hz */
 export function sendIntervalMs(o: { moving: boolean; drifting: boolean; hidden: boolean }): number {
   if (o.hidden) return 1000;

@@ -15,7 +15,7 @@ import { SELF_ID } from '@/src/net/chat';
 import { onLocalEmote, player, playerFx, triggerEmote } from './playerState';
 import { Stroke } from './PlayerController';
 import { createSwimmer } from './Swimmer';
-import { lookToAppearance, packLook } from './appearance';
+import { lookKey as lookKeyOf, lookToAppearance } from './appearance';
 import { EMOTES, P, SwimAnimator } from './swimAnimation';
 import { POSTURE, pitchAdd, travelPitch } from './posture';
 import { skyWeather } from '@/src/game/sky/skyWeather';
@@ -26,7 +26,7 @@ const faceState = { speed: 0, breathing: false, happy: false };
 export function Player() {
   const profile = useGame((s) => s.profile);
   // 외형(profile.look)이 바뀌면 다시 만들고, 색 변경은 아래 effect에서 반영
-  const lookKey = packLook(profile.look);
+  const lookKey = lookKeyOf(profile.look);
   const rig = useMemo(() => createSwimmer(lookToAppearance(profile.look), profile.color), [lookKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const anim = useMemo(() => new SwimAnimator(), []);
 

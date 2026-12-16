@@ -7,7 +7,7 @@ import { CHAT } from '@/src/lib/constants';
 import { useNet } from '@/src/store/net';
 import { useGame } from '@/src/store/game';
 import { player } from '@/src/game/player/playerState';
-import { BubbleStacks, acceptChat, type Vec3Like } from './chatProximity';
+import { BubbleStacks, acceptChat, type ChatWhere, type Vec3Like } from './chatProximity';
 
 /** 내 말풍선 id */
 export const SELF_ID = 'self';
@@ -66,11 +66,26 @@ export function sendLocalChat(text: string, now = Date.now()): boolean {
 }
 
 /**
- * 받은 메시지: 보낸 사람의 보간 위치(로컬 좌표)가 반경 안일 때만 로그·말풍선에 보인다.
+ * 받은 메시지: 보낸 사람의 보간 위치가 반경 안일 때만(바다는 로컬 좌표·player.pos, 우주는 지구 중심 좌표·우주선 위치) 로그·말풍선에 보인다.
  * 반환: 보였으면 true
  */
-export function receiveChat(peerId: string, name: string, color: string, text: string, sender: Vec3Like | null): boolean {
-  const dist = acceptChat(player.pos, sender);
+export function receiveChat(
+  peerId: string,
+  name: string,
+  color: string,
+  text: string,
+  sender: Vec3Like | null,
+  me: Vec3Like = player.pos,
+  radius: number = CHAT.radius,
+  /** 다른 곳(바다 ↔ 우주)에 있는 친구: 거리 판정 없이 보여 주고 로그에 위치를 붙인다 */
+  where?: ChatWhere,
+): boolean {
+  if (where) {
+    useNet.getState().addChat({ name, color, text, self: false, where });
+    pushBubble(peerId, text);
+    return true;
+  }
+  const dist = acceptChat(me, sender, radius);
   if (dist === null) return false;
   useNet.getState().addChat({ name, color, text, self: false, dist });
   pushBubble(peerId, text);

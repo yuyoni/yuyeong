@@ -16,7 +16,7 @@ import {
   setFactor,
   type WaveInput,
 } from '@/src/weather/waveParams';
-import { CPU_WAVES, MOD_MAX, modFactor, modNoise } from './spectrum';
+import { AMP_WOBBLE, CPU_WAVES, MOD_MAX, WAVE_COUNT as SLOT_COUNT, modFactor, modNoise } from './spectrum';
 
 export const MAX_WAVES = WAVE_COUNT;
 
@@ -36,14 +36,17 @@ export const waveState = {
   setPhase: new Float64Array(3),
   /** 파별 공간 변조 노이즈 위상 4개(spectrum.modPhases) */
   modPhase: new Float64Array(4),
-  /** 수평 변위 배율 상한: 해안 가파름×공간 변화(최대 1.25)×파별 변조(최대 1.3)까지 곱해도 Σ Q·k·a ≤ 0.95 */
+  /** 파별 시간 흔들림(spectrum.waveWobble): 진폭 배율, 위상 오프셋 — CPU/GPU 공통 */
+  ampWob: new Float64Array(SLOT_COUNT).fill(1),
+  phaseWob: new Float64Array(SLOT_COUNT),
+  /** 수평 변위 배율 상한: 해안 가파름×공간 변화(최대 1.25)×파별 변조(최대 1.4)×흔들림(최대 1.18)까지 곱해도 Σ Q·k·a ≤ 0.95 */
   chopCap: 1,
 };
 
 function updateChopCap(): void {
   let ka = 0;
   for (let i = 0; i < MAX_WAVES; i++) ka += waveSet.k[i] * waveSet.a[i];
-  waveState.chopCap = ka > 0 ? 0.95 / (ka * 1.25 * MOD_MAX) : 1;
+  waveState.chopCap = ka > 0 ? 0.95 / (ka * 1.25 * MOD_MAX * (1 + AMP_WOBBLE)) : 1;
 }
 updateChopCap();
 
@@ -92,12 +95,14 @@ export function displacement(
   const ax = waveState.anchorX;
   const az = waveState.anchorZ;
   const ph = phaseTracker.phase;
+  const aw = waveState.ampWob;
+  const pw = waveState.phaseWob;
   modNoise(x, z, waveState.modPhase, nz);
   const n = Math.min(count, CPU_WAVES);
   for (let j = 0; j < n; j++) {
     const i = ws.order[j];
-    const f = ws.k[i] * (ws.dx[i] * (x - ax) + ws.dz[i] * (z - az)) + ph[i];
-    const a = ws.a[i] * amp * modFactor(i, nz.n1, nz.n2);
+    const f = ws.k[i] * (ws.dx[i] * (x - ax) + ws.dz[i] * (z - az)) + ph[i] + pw[i];
+    const a = ws.a[i] * aw[i] * amp * modFactor(i, nz.n1, nz.n2);
     const h = Math.min(waveState.chopCap, ws.q[i] * steep) * a * Math.cos(f);
     out.x += ws.dx[i] * h;
     out.y += a * Math.sin(f);

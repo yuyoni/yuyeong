@@ -7,14 +7,14 @@ import { Canvas, useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import { ACESFilmicToneMapping, SRGBColorSpace } from 'three';
 import { createSwimmer } from '@/src/game/player/Swimmer';
-import { lookToAppearance, packLook, type Look } from '@/src/game/player/appearance';
+import { lookKey, lookToAppearance, type Look } from '@/src/game/player/appearance';
 import { Stroke } from '@/src/game/player/PlayerController';
 import { SwimAnimator } from '@/src/game/player/swimAnimation';
 
 const face = { speed: 0, breathing: false, happy: false };
 
 function Model({ look, color, yaw }: { look: Look; color: string; yaw: { current: number } }) {
-  const key = packLook(look);
+  const key = lookKey(look);
   const rig = useMemo(() => createSwimmer(lookToAppearance(look), color), [key]); // eslint-disable-line react-hooks/exhaustive-deps
   const anim = useMemo(() => new SwimAnimator(Stroke.Tread), []);
   useEffect(() => rig.setColor(color), [rig, color]);

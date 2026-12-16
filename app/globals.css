@@ -285,3 +285,33 @@ input[type="range"].sea-range::-moz-range-thumb {
 .anim-slide-in {
   animation: slide-in-right 320ms var(--ease-sea) both;
 }
+/* 달토끼 말풍선 */
+.rabbit-bubble {
+  white-space: nowrap;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.95);
+  padding: 5px 11px;
+  font-size: 15px;
+  font-weight: 700;
+  color: #e2557a;
+  box-shadow: 0 4px 14px rgba(1, 11, 20, 0.35);
+  animation: rabbit-pop 0.35s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+@keyframes rabbit-pop {
+  from {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+}
+/* 셔터 플래시 */
+.photo-flash {
+  animation: photo-flash 0.6s ease-out forwards;
+}
+@keyframes photo-flash {
+  from {
+    opacity: 0.9;
+  }
+  to {
+    opacity: 0;
+  }
+}

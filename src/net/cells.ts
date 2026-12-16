@@ -8,6 +8,8 @@ export const CELLS_Y = 180 / NET.cellDeg; // 18
 
 /** 격리 테스트 방(?netdebug=1&room=test) */
 export const TEST_ROOM = 'yuyeong-test';
+/** 우주 방(전 세계 하나): 우주에 있는 사람끼리 */
+export const SPACE_ROOM = 'space';
 
 const wrapX = (ix: number): number => ((ix % CELLS_X) + CELLS_X) % CELLS_X;
 const clampY = (iy: number): number => Math.max(0, Math.min(CELLS_Y - 1, iy));
@@ -57,7 +59,7 @@ export function subscribeSet(lon: number, lat: number): string[] {
 /** 셀 ID 형식 검사(서버와 같은 규칙) */
 export function isCellId(id: string): boolean {
   const m = /^c_(\d{1,2})_(\d{1,2})$/.exec(id);
-  if (!m) return id === TEST_ROOM;
+  if (!m) return id === TEST_ROOM || id === SPACE_ROOM;
   return Number(m[1]) < CELLS_X && Number(m[2]) < CELLS_Y;
 }
 
@@ -83,4 +85,25 @@ export class RoomSet {
     this.leaving.clear();
     this.current = [];
   }
+}
+
+export interface RealmRooms {
+  /** 구독할 방(첫 원소가 주 발행 방) */
+  rooms: string[];
+  publish: string;
+  /** 함께 발행할 방 */
+  also: string[];
+}
+
+/**
+ * 바다/우주별 방(순수). geo는 바다 위치, 우주에서는 출발한 바다 위치(우주에서 바뀌지 않음).
+ *  - 바다: 내 위치 2×2 셀 구독, 현재 셀 발행
+ *  - 우주: 우주 방 + 출발지 2×2 셀 구독, 우주 방과 출발 셀 둘 다 발행
+ *    → 우주 친구끼리 만나고, 바다에 남은 친구도 계속 보인다(채팅도 닿는다)
+ */
+export function realmRooms(realm: 'ocean' | 'space', lon: number, lat: number, testRoom = false): RealmRooms {
+  if (testRoom) return { rooms: [TEST_ROOM], publish: TEST_ROOM, also: [] };
+  const cells = subscribeSet(lon, lat);
+  if (realm === 'space') return { rooms: [SPACE_ROOM, ...cells], publish: SPACE_ROOM, also: [cells[0]] };
+  return { rooms: cells, publish: cells[0], also: [] };
 }

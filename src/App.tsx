@@ -1,5 +1,7 @@
 'use client';
 
+import { spawnsNear } from '@/src/game/creatures/spawn';
+import { worldSpawnEnv } from '@/src/game/creatures/worldEnv';
 import dynamic from 'next/dynamic';
 import { useEffect, useState } from 'react';
 import { input } from '@/src/input/state';
@@ -18,6 +20,7 @@ import { weatherState } from '@/src/weather/weatherState';
 import { remotePeers } from '@/src/net/peerRegistry';
 import { shared } from '@/src/game/shaders/uniforms';
 import { decorStats } from '@/src/game/terrain/SeabedDecor';
+import { creatureDebug, creatureStats } from '@/src/game/creatures/Creatures';
 import { bubbleApi } from '@/src/game/underwater/Bubbles';
 import { MobileControls } from '@/src/ui/MobileControls';
 import { TopRightBar } from '@/src/ui/TopRightBar';
@@ -31,19 +34,26 @@ import { Toasts } from '@/src/ui/Toasts';
 import { WorldMap } from '@/src/ui/WorldMap';
 import { Passport } from '@/src/ui/Passport';
 import { Settings } from '@/src/ui/Settings';
+import { Starbook } from '@/src/ui/Starbook';
 import { HomeConfirm } from '@/src/ui/HomeConfirm';
 import { HeadingStrip } from '@/src/ui/HeadingStrip';
 import { loadLastPosition, saveLastPosition } from '@/src/game/lastPosition';
 import { usePanelControl } from '@/src/ui/panelControl';
 import { usePassport } from '@/src/store/passport';
 import type { Geo } from '@/src/world/geo';
-import { packLook } from '@/src/game/player/appearance';
+import { lookKey } from '@/src/game/player/appearance';
+import { wakppuRt } from '@/src/space/wakppu/wakppuState';
 import { CharacterPanel } from '@/src/ui/CharacterPanel';
 import { resolveRandomSpawn, spawnToastTitle } from '@/src/game/spawn';
 import type { SpawnOption } from '@/src/store/game';
 import { FLOAT_OFFSET } from '@/src/game/player/PlayerController';
 import { SkyStatus } from '@/src/ui/SkyStatus';
 import { resetSkyRoute } from '@/src/game/sky/airRoute';
+import { spaceFlight, useRealm } from '@/src/space/flightState';
+import { useStarbook } from '@/src/store/starbook';
+import { useRealmHotkey } from '@/src/space/useRealmHotkey';
+import { RealmFade } from '@/src/space/RealmFade';
+import { SpaceHud } from '@/src/space/SpaceHud';
 
 /** 출발지 드롭다운 값: 'random' | spawns.json id | 'shared' | 'last' */
 const RANDOM_ID = 'random';
@@ -113,6 +123,8 @@ function Game() {
   const [lastGeo, setLastGeo] = useState<Geo | null>(null);
   const headingStrip = useSettings((s) => s.headingStrip);
   usePanelControl();
+  useRealmHotkey();
+  const realm = useRealm((s) => s.realm);
 
   // 시작 화면이 될 때마다 마지막 위치를 다시 읽는다(메인 메뉴로 돌아온 직후 포함)
   useEffect(() => {
@@ -145,7 +157,9 @@ function Game() {
   useEffect(() => {
     if (debug || netDebug) {
       // 디버그 전용 콘솔 핸들(자동 검증용)
-      (window as unknown as Record<string, unknown>).__yy = { player, engine, input, useGame, useSettings, useQuality, usePassport, cameraState, underwaterState, audio, weatherState, remotePeers, shared, decorStats, bubbleApi, net };
+      (window as unknown as Record<string, unknown>).__yy = { player, engine, input, useGame, useSettings, useQuality, usePassport, cameraState, underwaterState, audio, weatherState, remotePeers, shared, decorStats, creatureStats, creatureList: () => creatureDebug.list(), bubbleApi, net, spaceFlight, useStarbook, wakppuRt,
+        // 디버그: 지금 위치 주변 바다생물 스폰(Phase A)
+        creaturesNear: () => spawnsNear(player.geo.lat, player.geo.lon, Date.now(), worldSpawnEnv(engine.world)) };
     }
   }, [debug, netDebug]);
 
@@ -193,7 +207,7 @@ function Game() {
             <h1 className="anim-rise text-display font-extrabold tracking-[0.3em] text-foam">유영</h1>
             <p className="mb-4 text-body text-mist">지구의 바다를, 헤엄쳐서.</p>
             <div className="mb-4 flex flex-col items-center">
-              <AvatarPreview seed={packLook(profile.look)} color={profile.color} />
+              <AvatarPreview seed={lookKey(profile.look)} color={profile.color} />
               <button
                 type="button"
                 onClick={() => useGame.getState().togglePanel('character', true)}
@@ -254,7 +268,7 @@ function Game() {
         </div>
       )}
       {screen === 'playing' && (
-        <div className={`pointer-events-none fixed left-5 ${touchUi ? 'bottom-40' : 'bottom-5'}`}>
+        <div className={`pointer-events-none fixed left-5 z-20 ${touchUi ? 'bottom-40' : realm === 'space' ? 'bottom-16' : 'bottom-5'}`}>
           <ChatBox />
         </div>
       )}
@@ -268,9 +282,10 @@ function Game() {
         </button>
       )}
       {screen === 'playing' && touchUi && <MobileControls />}
-      {screen === 'playing' && <TopRightBar compact={touchUi} skyMode={flightMode === 'sky'} />}
-      {screen === 'playing' && headingStrip && !touchUi && <HeadingStrip />}
-      {screen === 'playing' && (
+      {screen === 'playing' && <TopRightBar compact={touchUi} realm={realm} skyMode={flightMode === 'sky'} />}
+      {screen === 'playing' && realm === 'space' && <SpaceHud compact={touchUi} />}
+      {screen === 'playing' && realm === 'ocean' && headingStrip && !touchUi && <HeadingStrip />}
+      {screen === 'playing' && realm === 'ocean' && (
         <div className={`pointer-events-none fixed left-5 z-10 ${debug ? 'top-40' : 'top-5'}`}>
           {/* 위치 패널(Phase 8)이 이 위에 들어간다 */}
           {flightMode === 'sky' ? <SkyStatus /> : <WeatherChip />}
@@ -281,12 +296,14 @@ function Game() {
         <>
           <WorldMap />
           <Passport />
+          <Starbook />
           <Settings />
           <HomeConfirm />
         </>
       )}
       {(screen === 'start' || screen === 'playing') && <CharacterPanel />}
       <Toasts />
+      <RealmFade />
       {debug && <DebugOverlay />}
       {netDebug && screen === 'playing' && <NetDebugPanel />}
     </>

@@ -1,14 +1,14 @@
 'use client';
 /**
  * 방위 스트립(B-3, 선택): 화면 상단 중앙 320px. 카메라 방향 ±90° 범위의 방위 눈금이 스크롤되고,
- * 주변 다른 플레이어(1km 안, 각자 색 점)와 가까운 해안 방향(🏝)을 표시한다. 데스크톱 전용.
+ * 기준 방위는 나침반과 같은 카메라 방위(lib/compass.compassView). 주변 다른 플레이어(1km 안, 각자 색 점)와 가까운 해안 방향(🏝)을 표시한다. 데스크톱 전용.
  */
 import { useEffect, useRef } from 'react';
 import { input } from '@/src/input/state';
 import { player } from '@/src/game/player/playerState';
 import { engine } from '@/src/game/engine';
 import { remotePeers } from '@/src/net/peerRegistry';
-import { bearingBetween, bearingFromXZ, bearingFromYaw, octant, relativeBearing, stripTicks } from '@/src/lib/compass';
+import { bearingBetween, bearingFromXZ, compassView, octant, relativeBearing, stripTicks, type CompassView } from '@/src/lib/compass';
 import { DEG, unitsPerDegLon } from '@/src/world/geo';
 
 const W = 320;
@@ -34,10 +34,11 @@ export function HeadingStrip() {
     let coastBearing = -1;
     let lastCoast = -1e9;
     let raf = 0;
+    const view: CompassView = { cam: 0, dialRot: 0, needleRot: 0, caption: '' };
     const px = (rel: number) => W / 2 + (rel / RANGE) * (W / 2 - 8);
     const draw = (t: number) => {
       raf = requestAnimationFrame(draw);
-      const cam = bearingFromYaw(input.yaw);
+      const cam = compassView(input.yaw, player.heading, view).cam;
       g.clearRect(0, 0, W, H);
       // 눈금: 15°마다, 45°마다 글자
       const n = stripTicks(cam, RANGE, 15, ticks);

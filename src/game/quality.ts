@@ -8,6 +8,8 @@ export interface PresetSpec {
   oceanGrid: number;
   chunkRadius: number;
   waveCount: number;
+  /** 수면 디테일 노멀 층 수 */
+  detailLayers: number;
   smaa: boolean;
   bloom: boolean;
   chromatic: boolean;
@@ -15,6 +17,8 @@ export interface PresetSpec {
   particles: number;
   fishSchools: number;
   fishPerSchool: number;
+  /** 바다생물 인스턴스 총량(B-1) */
+  creatureInstances: number;
   glassBlur: boolean;
 }
 
@@ -24,6 +28,7 @@ export const PRESETS: Record<Preset, PresetSpec> = {
     oceanGrid: 128,
     chunkRadius: 2,
     waveCount: 8,
+    detailLayers: 2,
     smaa: false,
     bloom: false,
     chromatic: false,
@@ -31,6 +36,7 @@ export const PRESETS: Record<Preset, PresetSpec> = {
     particles: 600,
     fishSchools: 0,
     fishPerSchool: 0,
+    creatureInstances: 150,
     glassBlur: false,
   },
   medium: {
@@ -38,6 +44,7 @@ export const PRESETS: Record<Preset, PresetSpec> = {
     oceanGrid: 256,
     chunkRadius: 3,
     waveCount: 12,
+    detailLayers: 4,
     smaa: true,
     bloom: true,
     chromatic: false,
@@ -45,6 +52,7 @@ export const PRESETS: Record<Preset, PresetSpec> = {
     particles: 1500,
     fishSchools: 3,
     fishPerSchool: 40,
+    creatureInstances: 450,
     glassBlur: true,
   },
   high: {
@@ -52,6 +60,7 @@ export const PRESETS: Record<Preset, PresetSpec> = {
     oceanGrid: 384,
     chunkRadius: 4,
     waveCount: 16,
+    detailLayers: 4,
     smaa: true,
     bloom: true,
     chromatic: true,
@@ -59,6 +68,7 @@ export const PRESETS: Record<Preset, PresetSpec> = {
     particles: 3000,
     fishSchools: 5,
     fishPerSchool: 60,
+    creatureInstances: 900,
     glassBlur: true,
   },
 };

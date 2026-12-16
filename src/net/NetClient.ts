@@ -17,9 +17,14 @@ import { geoToLocal } from '@/src/world/geo';
 import { remotePeers } from './peerRegistry';
 import { chatHooks, receiveChat } from './chat';
 import { netConfig, type NetMode } from './config';
-import { RoomSet, TEST_ROOM, subscribeSet } from './cells';
+import { RoomSet, SPACE_ROOM, realmRooms } from './cells';
 import { PeerStore, type PeerEvent, type RemotePeer } from './peerStore';
-import { PROTOCOL_VERSION, makeState, parseMsg, sendIntervalMs, type NetMsg } from './protocol';
+import { PROTOCOL_VERSION, makeSpaceState, makeState, parseMsg, sendIntervalMs, type NetMsg } from './protocol';
+import { createSpaceSample } from './spaceInterp';
+import { CHAT } from '@/src/lib/constants';
+import { spaceFlight, type Realm } from '@/src/space/flightState';
+import { dirToGeo } from '@/src/space/spaceMath';
+import { chatWhere } from './chatProximity';
 import { INTERP, createSample, type Sample } from './interpolation';
 import { sessionId } from './session';
 import type { Transport } from './Transport';
@@ -53,6 +58,8 @@ class NetClient {
   readonly events: string[] = [];
   /** ?netdebug=1&room=test: 셀 계산 없이 고정 방 하나 */
   testRoom = false;
+  /** 바다는 10° 셀 방, 우주는 SPACE_ROOM 하나 */
+  realm: Realm = 'ocean';
   private roomSet = new RoomSet(3000);
   private publishRoom = '';
   private roomsKey = '';
@@ -78,6 +85,19 @@ class NetClient {
     console.info(`[net] ${s}`);
   }
 
+  /**
+   * 바다 ↔ 우주 전환. 출발지 바다 셀은 그대로 두고 우주 방만 더하거나 뺀다(cells.realmRooms).
+   * leave를 보내지 않으니 바다 친구와의 연결이 유지되고, 상대 화면에선 "우주에 있어요" 표시로 바뀐다.
+   */
+  setRealm(realm: Realm): void {
+    if (this.realm === realm) return;
+    this.realm = realm;
+    if (!this.transport) return;
+    this.roomsKey = '';
+    this.lastSend = 0;
+    this.log(`realm → ${realm}`);
+    this.slowTick();
+  }
   /** 입수(playing) 시. 멱등 */
   start(): void {
     if (this.transport || netConfig.mode === 'off') {
@@ -113,7 +133,13 @@ class NetClient {
     this.roomsKey = '';
     const t: Transport =
       mode === 'ws'
-        ? new WsTransport(netConfig.wsUrl, sessionId, (reason) => this.fallback(reason), (s) => this.log(s))
+        ? new WsTransport(
+            netConfig.wsUrl,
+            sessionId,
+            (reason) => this.fallback(reason),
+            (s) => this.log(s),
+            (room) => this.roomRejected(room),
+          )
         : new P2PTransport(netConfig, (s) => this.log(s));
     this.transport = t;
     this.mode = mode;
@@ -138,6 +164,17 @@ class NetClient {
     }, 0);
   }
 
+  /** 서버가 방 하나만 거절(옛 릴레이가 우주 방을 모름). 바다 연결은 유지 */
+  private roomRejected(room: string): void {
+    if (room !== SPACE_ROOM) return;
+    useGame.getState().pushToast({
+      title: '우주 서버가 아직 준비되지 않았어요. 바다 친구와는 계속 연결돼 있어요',
+      tone: 'warn',
+      key: 'net-space-rejected',
+      ttl: 6000,
+    });
+  }
+
   /** 메인 메뉴·탭 닫기. 멱등 */
   stop(): void {
     if (!this.transport) return;
@@ -156,6 +193,7 @@ class NetClient {
     this.roomsKey = '';
     useNet.getState().setStatus('offline');
     useNet.getState().setPeerCount(0);
+    useNet.getState().setSpaceCount(0);
     this.log('stop');
   }
 
@@ -186,7 +224,7 @@ class NetClient {
     if (!force && now - this.lastHello < HELLO_MIN_GAP_MS) return;
     this.lastHello = now;
     const p = useGame.getState().profile;
-    this.send({ t: 'h', id: sessionId, n: p.name, c: p.color, ap: packLook(p.look), v: PROTOCOL_VERSION });
+    this.send({ t: 'h', id: sessionId, n: p.name, c: p.color, ap: packLook(p.look), v: PROTOCOL_VERSION, cl: p.look.capLogo ?? 0 });
   }
 
   private receive(raw: unknown, from: string): void {
@@ -247,7 +285,20 @@ class NetClient {
   }
 
   private chatPos = { x: 0, y: 0, z: 0 };
+  private spaceSample = createSpaceSample();
+  private subGeo = { lon: 0, lat: 0 };
   private showChat(p: RemotePeer, text: string): void {
+    // 나와 다른 곳(바다 ↔ 우주)에 있는 친구: 출발지 셀로 연결된 사이라 거리와 상관없이 보여 준다
+    const where = chatWhere(this.realm, p.space.size > 0, p.snaps.size > 0);
+    if (where) {
+      receiveChat(p.id, p.name, p.color, text, null, undefined, undefined, where);
+      return;
+    }
+    if (this.realm === 'space') {
+      const has = p.space.sample(performance.now() - INTERP.delayMs, this.spaceSample);
+      receiveChat(p.id, p.name, p.color, text, has ? this.spaceSample : null, spaceFlight.ctrl.pos, CHAT.spaceRadius);
+      return;
+    }
     const has = this.peerLocal(p, this.chatPos);
     receiveChat(p.id, p.name, p.color, text, has ? this.chatPos : null);
   }
@@ -271,33 +322,47 @@ class NetClient {
     const now = Date.now();
     const pnow = performance.now();
     // 방
-    const wanted = this.testRoom ? [TEST_ROOM] : subscribeSet(player.geo.lon, player.geo.lat);
-    this.publishRoom = wanted[0];
-    const active = this.roomSet.update(wanted, now);
-    const key = `${active.join(',')}|${this.publishRoom}`;
+    const rr = realmRooms(this.realm, player.geo.lon, player.geo.lat, this.testRoom);
+    this.publishRoom = rr.publish;
+    const active = this.roomSet.update(rr.rooms, now);
+    const key = `${active.join(',')}|${this.publishRoom}|${rr.also.join(',')}`;
     if (key !== this.roomsKey) {
       this.roomsKey = key;
-      t.setRooms(active, this.publishRoom);
-      this.log(`rooms [${active.join(', ')}] pub=${this.publishRoom}`);
+      t.setRooms(active, this.publishRoom, rr.also);
+      this.log(`rooms [${active.join(', ')}] pub=${[this.publishRoom, ...rr.also].join('+')}`);
       this.sendHello(true);
     }
     if (now - this.lastHello > HELLO_EVERY_MS) this.sendHello(true);
     for (const id of this.store.prune(pnow)) this.removed(id);
     for (const h of this.store.releaseHeld(pnow)) this.showChat(h.peer, h.text);
-    // 미니맵
+    // 미니맵(우주 친구는 바로 아래 지점)
+    let inSpace = 0;
     for (const p of this.store.peers.values()) {
       const s = p.snaps.last;
       if (s) remotePeers.set(p.id, { lat: s.lat, lon: s.lon, color: p.color });
+      else {
+        const q = p.space.last;
+        if (q) {
+          inSpace++;
+          dirToGeo(q.x, q.y, q.z, this.subGeo);
+          remotePeers.set(p.id, { lat: this.subGeo.lat, lon: this.subGeo.lon, color: p.color });
+        }
+      }
     }
     const n = useNet.getState();
     const st = t.status();
     if (n.status !== st) n.setStatus(st);
     if (n.peerCount !== this.store.peers.size) n.setPeerCount(this.store.peers.size);
+    if (n.spaceCount !== inSpace) n.setSpaceCount(inSpace);
   }
 
   /** 매 프레임(ORDER.net): 상태 송신 */
   tick(): void {
     if (!this.transport) return;
+    if (this.realm === 'space') {
+      this.tickSpace();
+      return;
+    }
     const now = performance.now();
     const moving = player.speed > 0.2 || Math.abs(Math.atan2(Math.sin(player.heading - this.lastYaw), Math.cos(player.heading - this.lastYaw))) > 0.05;
     const drifting = player.drift.speed > 0.15;
@@ -321,6 +386,30 @@ class NetClient {
     );
   }
 
+  /** 우주 상태 송신: 이동 6Hz, 정지 1Hz */
+  private tickSpace(): void {
+    const now = performance.now();
+    const f = spaceFlight;
+    const c = f.ctrl;
+    const turned = Math.abs(Math.atan2(Math.sin(f.yaw - this.lastYaw), Math.cos(f.yaw - this.lastYaw))) > 0.05;
+    const hidden = typeof document !== 'undefined' && document.hidden;
+    if (now - this.lastSend < sendIntervalMs({ moving: c.speed > 0.5 || turned, drifting: false, hidden })) return;
+    this.lastSend = now;
+    this.lastYaw = f.yaw;
+    this.send(
+      makeSpaceState(sessionId, ++this.seq, {
+        x: c.pos.x,
+        y: c.pos.y,
+        z: c.pos.z,
+        yaw: f.yaw,
+        pitch: f.pitch,
+        vx: c.vel.x,
+        vy: c.vel.y,
+        vz: c.vel.z,
+        stroke: f.stroke,
+      }),
+    );
+  }
   /** 진단 패널 */
   diag() {
     const t = this.transport;
@@ -336,7 +425,7 @@ class NetClient {
       status: t ? t.status() : 'offline',
       rooms: t ? t.rooms() : [],
       extra: t ? t.extra() : {},
-      peers: [...this.store.peers.values()].map((p) => ({ id: p.id.slice(0, 8), name: p.name, hello: p.hasHello, snaps: p.snaps.size, age: Math.round(performance.now() - p.lastSeen) })),
+      peers: [...this.store.peers.values()].map((p) => ({ id: p.id.slice(0, 8), name: p.name, hello: p.hasHello, snaps: p.snaps.size + p.space.size, age: Math.round(performance.now() - p.lastSeen) })),
       held: this.store.heldCount,
       traffic: [...this.traffic],
       drops: { ...this.drops },

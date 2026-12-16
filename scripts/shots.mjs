@@ -21,6 +21,7 @@ const VIEWPORT = { width: 1280, height: 760 };
 /** 장면 정의: 쿼리 + (선택) 페이지 준비 스크립트 */
 const JEJU = 'lat=33.17&lon=126.25';
 const HAEUNDAE = 'lat=35.12&lon=129.22';
+const HAWAII = 'lat=21.01&lon=-157.90';
 const SCENES = [
   { name: '1a-avatar-front', avatar: true, angle: Math.PI },
   { name: '1b-avatar-side', avatar: true, angle: Math.PI / 2 },
@@ -32,10 +33,30 @@ const SCENES = [
   { name: '4-jeju-bottom-down40', query: `${JEJU}&depth=bottom&pitch=-40` },
   { name: '5-okinawa-d30-level', query: 'lat=27.45&lon=126.47&depth=30&pitch=0' },
   // B-4 수면: 해운대 앞바다 수면 위(잔잔/보통/폭풍), 해를 등진 방향 + 해를 향한 반짝임
+  // B-1 바다생물(물속 수평 시점): 제주 연안 / 몰디브 산호초 / 부산 앞바다 밤
+  { name: '10-creatures-jeju', query: `${JEJU}&depth=6&pitch=-5&yaw=150`, time: 11 },
+  { name: '10-creatures-maldives', query: 'lat=4.17&lon=73.51&depth=8&pitch=-5&yaw=60', time: 11 },
+  { name: '10-creatures-busan-night', query: `${HAEUNDAE}&depth=10&pitch=-5&yaw=90`, time: 22 },
   { name: '6a-haeundae-calm', query: `${HAEUNDAE}&depth=0&pitch=-22&yaw=0`, weather: 'clear', time: 10 },
   { name: '6b-haeundae-normal', query: `${HAEUNDAE}&depth=0&pitch=-22&yaw=0`, weather: 'cloudy', time: 10 },
   { name: '6c-haeundae-storm', query: `${HAEUNDAE}&depth=0&pitch=-22&yaw=0`, weather: 'storm', time: 10 },
   { name: '6d-haeundae-glitter', query: `${HAEUNDAE}&depth=0&pitch=-22&yaw=180`, weather: 'clear', time: 10 },
+  // 수면 품질: 하와이 오아후 남쪽 먼바다(21.01N 157.90W), 시점 3(수직·45°·수평선) × 날씨 3(맑음·거침·폭풍)
+  ...['clear', 'cloudy', 'storm'].flatMap((w) =>
+    [85, 45, 15].map((p) => ({
+      name: `7-hawaii-${w === 'cloudy' ? 'rough' : w}-p${p}`,
+      query: `${HAWAII}&depth=0&pitch=-${p}&yaw=30`,
+      weather: w,
+      time: 11,
+    })),
+  ),
+  // 수면 진단 뷰(수직으로 내려다봄, 맑음)
+  ...['wire', 'normal', 'lod', 'fresnel', 'height', 'foam'].map((v) => ({
+    name: `8-water-${v}`,
+    query: `${HAWAII}&depth=0&pitch=-85&yaw=30&water=${v}`,
+    weather: 'clear',
+    time: 11,
+  })),
 ];
 const AVATAR_SEED = 20261216;
 

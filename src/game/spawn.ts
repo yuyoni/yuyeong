@@ -5,7 +5,7 @@
 import { RASTER } from '@/src/lib/constants';
 import type { Geo } from '@/src/world/geo';
 import { createSample } from '@/src/world/WorldData';
-import { RANDOM_SPAWN, buildSpawnCandidates, isGoodSpawn, pickRandomSpawn } from '@/src/world/randomSpawn';
+import { RANDOM_SPAWN, buildSpawnCandidates, isGoodSpawn, nearestCandidate, pickRandomSpawn } from '@/src/world/randomSpawn';
 import { DEFAULT_SPAWN } from '@/src/store/game';
 import { engine } from './engine';
 
@@ -38,4 +38,20 @@ export function spawnToastTitle(g: Geo): string {
   const info = engine.regions.info(sample.countryIndex, g.lon, g.lat);
   const where = info.a3 ? info.label : info.sea ? `🌊 ${info.sea}` : info.label;
   return `🎲 오늘의 출발지: ${where}`;
+}
+
+/**
+ * 우주에서 내려올 곳: 바로 아래가 바다면 그대로, 육지면 가까운 바다.
+ * 고해상도 타일이 닿는 범위에서 못 찾으면 lowres 후보 중 가장 가까운 바다로 간다(대륙 한가운데 대응).
+ */
+export async function resolveLandingSpot(sub: Geo): Promise<Geo | null> {
+  await engine.world.preload(sub, 1);
+  const near = engine.world.findNearestSea(sub.lon, sub.lat, 1.5);
+  await engine.world.preload(near, 1);
+  if (engine.world.sampleCoast(near.lon, near.lat) >= 1.5) return near;
+  const cand = nearestCandidate(getCandidates(), sub);
+  if (!cand) return null;
+  await engine.world.preload(cand, 1);
+  const sea = engine.world.findNearestSea(cand.lon, cand.lat, 1.5);
+  return engine.world.sampleCoast(sea.lon, sea.lat) >= 1.5 ? sea : null;
 }

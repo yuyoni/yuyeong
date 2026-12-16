@@ -6,6 +6,7 @@ import { ORDER, registerSystem } from '@/src/game/systems';
 import { PRESETS, useQuality } from '@/src/game/quality';
 import { createWaterMaterial } from '@/src/game/shaders/water';
 import { player } from '@/src/game/player/playerState';
+import { shared } from '@/src/game/shaders/uniforms';
 import { installOcean, updateOcean } from './oceanRuntime';
 
 export const OCEAN_SIZE = 300;
@@ -39,6 +40,10 @@ export function OceanSurface() {
         m.position.set(Math.round(cam.x / step) * step, 0, Math.round(cam.z / step) * step);
         oceanCenter.x = m.position.x;
         oceanCenter.z = m.position.z;
+        // 대역 제한 거리 기준은 카메라(연속): 스냅 순간 변위가 튀지 않게. 두 메시가 같은 값을 쓴다
+        shared.uOceanCenter.value.set(cam.x, cam.z);
+        shared.uGridStep.value = OCEAN_SIZE / grid;
+        shared.uDetailLayers.value = spec.detailLayers;
       }),
     [grid],
   );
