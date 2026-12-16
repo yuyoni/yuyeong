@@ -17,7 +17,7 @@ import { geoToLocal } from '@/src/world/geo';
 import { remotePeers } from './peerRegistry';
 import { chatHooks, receiveChat } from './chat';
 import { netConfig, type NetMode } from './config';
-import { RoomSet, realmRooms } from './cells';
+import { RoomSet, SPACE_ROOM, realmRooms } from './cells';
 import { PeerStore, type PeerEvent, type RemotePeer } from './peerStore';
 import { PROTOCOL_VERSION, makeSpaceState, makeState, parseMsg, sendIntervalMs, type NetMsg } from './protocol';
 import { createSpaceSample } from './spaceInterp';
@@ -133,7 +133,13 @@ class NetClient {
     this.roomsKey = '';
     const t: Transport =
       mode === 'ws'
-        ? new WsTransport(netConfig.wsUrl, sessionId, (reason) => this.fallback(reason), (s) => this.log(s))
+        ? new WsTransport(
+            netConfig.wsUrl,
+            sessionId,
+            (reason) => this.fallback(reason),
+            (s) => this.log(s),
+            (room) => this.roomRejected(room),
+          )
         : new P2PTransport(netConfig, (s) => this.log(s));
     this.transport = t;
     this.mode = mode;
@@ -156,6 +162,17 @@ class NetClient {
       this.useTransport('p2p');
       this.slowTick();
     }, 0);
+  }
+
+  /** 서버가 방 하나만 거절(옛 릴레이가 우주 방을 모름). 바다 연결은 유지 */
+  private roomRejected(room: string): void {
+    if (room !== SPACE_ROOM) return;
+    useGame.getState().pushToast({
+      title: '우주 서버가 아직 준비되지 않았어요. 바다 친구와는 계속 연결돼 있어요',
+      tone: 'warn',
+      key: 'net-space-rejected',
+      ttl: 6000,
+    });
   }
 
   /** 메인 메뉴·탭 닫기. 멱등 */
