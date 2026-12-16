@@ -26,7 +26,7 @@ import { SpaceFriendMarkers } from './peers/SpaceFriendMarkers';
 import { NetSync } from '@/src/net/NetSync';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useRef } from 'react';
-import { Color, FogExp2, type Group } from 'three';
+import { Color, FogExp2, type Group, type Scene } from 'three';
 import { player } from './player/playerState';
 import { SkyEnvironment } from './sky/SkyEnvironment';
 import { SkyIsland } from './sky/SkyIsland';
@@ -37,15 +37,16 @@ const SEA_BACKGROUND = new Color('#8FC4DA');
 const SKY_BACKGROUND = new Color('#9dd5f5');
 const SEA_FOG = new FogExp2('#8FC4DA', 0.00018);
 
+function applyWorldMode(sea: Group | null, sky: Group | null, scene: Scene, inSky: boolean) {
+  if (sea) sea.visible = !inSky;
+  if (sky) sky.visible = inSky;
+  scene.background = inSky ? SKY_BACKGROUND : SEA_BACKGROUND;
+  scene.fog = inSky ? null : SEA_FOG;
+}
+
 function WorldMode({ sea, sky }: { sea: React.RefObject<Group | null>; sky: React.RefObject<Group | null> }) {
   const scene = useThree((state) => state.scene);
-  useFrame(() => {
-    const inSky = player.skyMode;
-    if (sea.current) sea.current.visible = !inSky;
-    if (sky.current) sky.current.visible = inSky;
-    scene.background = inSky ? SKY_BACKGROUND : SEA_BACKGROUND;
-    scene.fog = inSky ? null : SEA_FOG;
-  });
+  useFrame(() => applyWorldMode(sea.current, sky.current, scene, player.skyMode));
   return null;
 }
 

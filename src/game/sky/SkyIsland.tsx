@@ -139,6 +139,7 @@ export function SkyIsland() {
   const treasureRefs = useRef<(Group | null)[]>([]);
   const catalog = useRef(new Map<string, SkyIslandData>());
   const currentCode = useRef('');
+  const collectedTreasures = useRef(new Set<string>());
   const [island, setIsland] = useState<SkyIslandData | null>(null);
   const theme = island ? HUES[island.seed % HUES.length] : HUES[0];
   const accent = island ? HUES[(island.seed >>> 4) % HUES.length] : HUES[1];
@@ -203,7 +204,7 @@ export function SkyIsland() {
       if (!chest) continue;
       chest.rotation.y = elapsed * 0.7 + i;
       chest.position.y = 0.5 + Math.sin(elapsed * 2 + i * 1.7) * 0.18;
-      if (treasure.collected) {
+      if (collectedTreasures.current.has(treasure.id)) {
         chest.visible = false;
         continue;
       }
@@ -212,7 +213,7 @@ export function SkyIsland() {
       const dz = player.pos.z - (local.z + treasure.z);
       const dy = player.pos.y - (waterY + island.heightAboveSea + 1.2);
       if (Math.hypot(dx, dz) < 2.6 && Math.abs(dy) < 3.5) {
-        treasure.collected = true;
+        collectedTreasures.current.add(treasure.id);
         skyIsland.treasuresFound += treasure.reward;
         chest.visible = false;
         useGame.getState().pushToast({
