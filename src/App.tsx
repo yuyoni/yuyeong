@@ -34,7 +34,7 @@ import { Toasts } from '@/src/ui/Toasts';
 import { WorldMap } from '@/src/ui/WorldMap';
 import { Passport } from '@/src/ui/Passport';
 import { Settings } from '@/src/ui/Settings';
-import { Starbook } from '@/src/ui/Starbook';
+import { Dex } from '@/src/ui/Dex';
 import { HomeConfirm } from '@/src/ui/HomeConfirm';
 import { HeadingStrip } from '@/src/ui/HeadingStrip';
 import { loadLastPosition, saveLastPosition } from '@/src/game/lastPosition';
@@ -49,6 +49,7 @@ import { spaceFlight, useRealm } from '@/src/space/flightState';
 import { useStarbook } from '@/src/store/starbook';
 import { useRealmHotkey } from '@/src/space/useRealmHotkey';
 import { RealmFade } from '@/src/space/RealmFade';
+import { launchToSpace } from '@/src/space/realm';
 import { SpaceHud } from '@/src/space/SpaceHud';
 
 /** 출발지 드롭다운 값: 'random' | spawns.json id | 'shared' | 'last' */
@@ -71,10 +72,14 @@ export default function App() {
   return <Game />;
 }
 
-async function diveNow(view: DebugView | null) {
+/** 시작 화면에서 고른 목적지: 바다로 입수 / 우주로 출발(고른 출발지 상공) */
+export type Entry = 'ocean' | 'space';
+
+async function diveNow(view: DebugView | null, entry: Entry = 'ocean') {
   // 사용자 제스처 안에서 AudioContext 생성/재개
   void audio.start();
   const game = useGame.getState();
+  game.setEntry(entry);
   game.setScreen('loading');
   await loadStaticData();
   const random = useGame.getState().spawnId === RANDOM_ID;
@@ -90,8 +95,14 @@ async function diveNow(view: DebugView | null) {
     if (view.pitchDeg !== null) input.pitch = camPitchFromDeg(view.pitchDeg);
     if (view.yawDeg !== null) input.yaw = (view.yawDeg * Math.PI) / 180;
   }
+  // 우주로 바로 갈 때는 바다 장면이 비치지 않게 페이드부터 덮는다
+  if (entry === 'space') useRealm.setState({ fading: true });
   // 입력 허용은 panelControl이 screen/panels를 보고 켠다
   useGame.getState().setScreen('playing');
+  if (entry === 'space') {
+    await launchToSpace();
+    return;
+  }
   if (random) useGame.getState().pushToast({ title: spawnToastTitle(sea), key: 'spawn', ttl: 5000 });
 }
 
@@ -169,7 +180,8 @@ function Game() {
     });
   }, [view]);
 
-  const dive = () => void diveNow(view);
+  const dive = (entry: Entry) => void diveNow(view, entry);
+  const entry = useGame((s) => s.entry);
 
   return (
     <>
@@ -220,17 +232,28 @@ function Game() {
                 ))}
               </select>
             </label>
-            <button
-              onClick={dive}
-              className="h-[52px] rounded-xl bg-lagoon px-10 font-bold text-abyss hover:bg-shallow active:scale-[0.97]"
-            >
-              입수하기 🌊
-            </button>
+            <div className="flex justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => dive('ocean')}
+                className="h-[52px] w-[150px] rounded-xl bg-lagoon font-bold text-abyss hover:bg-shallow active:scale-[0.97]"
+              >
+                바다로 입수 🌊
+              </button>
+              <button
+                type="button"
+                onClick={() => dive('space')}
+                className="h-[52px] w-[150px] rounded-xl border border-sun/50 bg-deep/80 font-bold text-foam hover:bg-ocean active:scale-[0.97]"
+              >
+                우주로 출발 🚀
+              </button>
+            </div>
+            <p className="mt-2 text-caption text-mist">우주는 고른 출발지 바로 위 하늘에서 시작해요. 언제든 R로 오갈 수 있어요</p>
           </div>
         </main>
       )}
       {screen === 'loading' && (
-        <div className="fixed inset-0 grid place-items-center bg-abyss/70 text-body">바다로 들어가는 중…</div>
+        <div className="fixed inset-0 grid place-items-center bg-abyss/70 text-body">{entry === 'space' ? '우주로 올라가는 중…' : '바다로 들어가는 중…'}</div>
       )}
       {screen === 'playing' && (
         <div className={`pointer-events-none fixed left-5 z-20 ${touchUi ? 'bottom-40' : realm === 'space' ? 'bottom-16' : 'bottom-5'}`}>
@@ -252,7 +275,7 @@ function Game() {
         <>
           <WorldMap />
           <Passport />
-          <Starbook />
+          <Dex />
           <Settings />
           <HomeConfirm />
         </>
