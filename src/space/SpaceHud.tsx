@@ -1,7 +1,7 @@
 'use client';
-/** 우주 HUD: 좌상단 비행 정보, 우상단 복귀/설정 버튼, 하단 조작 안내 */
+/** 우주 HUD: 좌상단 비행 정보, 달토끼 버튼, 하단 조작 안내. 우상단 홈바는 바다와 같은 TopRightBar(realm='space') */
 import { useEffect } from 'react';
-import { Camera, Globe, MessageCircleHeart, Settings, Sparkles } from 'lucide-react';
+import { Camera, MessageCircleHeart, Sparkles } from 'lucide-react';
 import { anyModalOpen } from '@/src/ui/panelControl';
 import { usePhoto } from './moonRabbits/rabbitState';
 import { startRabbitPhoto, talkToRabbits } from './moonRabbits/actions';
@@ -9,9 +9,6 @@ import { PhotoOverlay } from './moonRabbits/PhotoOverlay';
 import { useStarbook } from '@/src/store/starbook';
 import { CONSTELLATIONS } from './constellations';
 import { useGame } from '@/src/store/game';
-import { useNet } from '@/src/store/net';
-import { IconButton } from '@/src/ui/components/controls';
-import { returnToEarth } from './realm';
 import { useSpaceHud } from './hudStore';
 
 const fmt = (n: number): string => n.toLocaleString('ko-KR');
@@ -24,8 +21,6 @@ function fmtGeo(lat: number, lon: number): string {
 
 export function SpaceHud({ compact }: { compact: boolean }) {
   const hud = useSpaceHud();
-  const settingsOpen = useGame((s) => s.panels.settings);
-  const starbookOpen = useGame((s) => s.panels.starbook);
   const foundCount = useStarbook((s) => s.found.length);
   const rabbitNear = usePhoto((s) => s.near);
   const rabbitKm = usePhoto((s) => s.km);
@@ -45,10 +40,6 @@ export function SpaceHud({ compact }: { compact: boolean }) {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
-  const togglePanel = useGame((s) => s.togglePanel);
-  const status = useNet((s) => s.status);
-  const peers = useNet((s) => s.peerCount);
-  const inSpace = useNet((s) => s.spaceCount);
   return (
     <>
       <div className="pointer-events-none fixed left-5 top-5 z-10">
@@ -74,27 +65,6 @@ export function SpaceHud({ compact }: { compact: boolean }) {
           )}
           {!rabbitNear && <div className="mt-1 text-mist">🐰 달토끼까지 {fmt(rabbitKm)} km</div>}
         </div>
-      </div>
-      <div className="pointer-events-none fixed right-0 top-0 z-10 flex items-center gap-1.5 p-[max(12px,env(safe-area-inset-top))] sm:p-5">
-        <div className="glass flex h-9 items-center gap-2 !rounded-[10px] px-3 text-caption text-foam">
-          <span className={`inline-block h-2 w-2 rounded-full ${status === 'connected' ? 'bg-kelp' : status === 'searching' ? 'bg-sun anim-pulse' : 'bg-mist'}`} />
-          {status === 'searching' ? '우주를 찾는 중…' : `우주 ${inSpace}명 · 바다 ${peers - inSpace}명`}
-        </div>
-        <button
-          type="button"
-          disabled={photoPhase !== 'idle'}
-          onClick={() => void returnToEarth()}
-          className="glass pointer-events-auto flex h-9 items-center gap-2 !rounded-[10px] px-3 text-caption font-semibold text-foam hover:bg-ocean/60"
-        >
-          <Globe size={16} />
-          지구로 돌아가기{compact ? '' : ' (R)'}
-        </button>
-        <IconButton label="별자리 도감 (B)" active={starbookOpen} onClick={() => togglePanel('starbook')}>
-          <Sparkles size={18} />
-        </IconButton>
-        <IconButton label="설정 (Esc)" active={settingsOpen} onClick={() => togglePanel('settings')}>
-          <Settings size={18} />
-        </IconButton>
       </div>
       {rabbitNear && photoPhase === 'idle' && (
         <div className="pointer-events-none fixed inset-x-0 bottom-16 z-20 flex justify-center gap-2">

@@ -42,11 +42,23 @@ function launchView(g: Geo): { yaw: number; pitch: number } {
   return { yaw: Math.atan2(ox, oz), pitch: Math.asin(oy / len) };
 }
 
+/** 카메라를 우주선 뒤(달 반대편)에 두어 달을 정면으로 본다 */
+function moonView(p: { x: number; y: number; z: number }, m: { x: number; y: number; z: number }): { yaw: number; pitch: number } {
+  const dx = p.x - m.x;
+  const dy = p.y - m.y;
+  const dz = p.z - m.z;
+  const l = Math.hypot(dx, dy, dz) || 1;
+  // 살짝 위에서 내려다보게(지구 쪽이 아래로 깔린다)
+  const pitch = Math.asin(Math.max(-1, Math.min(1, dy / l))) + 0.12;
+  return { yaw: Math.atan2(dx, dz), pitch };
+}
+
 export function canLaunch(): boolean {
   return useGame.getState().screen === 'playing' && useRealm.getState().realm === 'ocean' && !spaceFlight.busy;
 }
 
-export async function launchToSpace(): Promise<void> {
+/** faceMoon: 바다 하늘의 달을 눌러 올라갈 때 카메라가 달을 바라보게 */
+export async function launchToSpace(opts: { faceMoon?: boolean } = {}): Promise<void> {
   if (!canLaunch()) return;
   spaceFlight.busy = true;
   useRealm.setState({ fading: true });
@@ -60,7 +72,7 @@ export async function launchToSpace(): Promise<void> {
   f.ctrl.reset(pos);
   sunDirectionAt(useSettings.getState().sky, new Date(), geo, debugState.timeOverride, f.sun);
   moonCenter(f.ctrl.moon);
-  const view = launchView(geo);
+  const view = opts.faceMoon ? moonView(pos, f.ctrl.moon) : launchView(geo);
   input.yaw = view.yaw;
   input.pitch = view.pitch;
   input.camDist = input.camDistTarget = 9;

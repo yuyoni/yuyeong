@@ -5,9 +5,14 @@
  * - 방위는 내 위치에서 실제 달 중심 쪽을 쓰고, 고도는 9~16°로 맞춘다: 기본 카메라(살짝 내려다봄)로
  *   헤엄치면서도 지평선 위에 크게 떠 있는 달이 보이고, 지구 반대편에서도 보인다.
  * - 낮에는 옅게, 밤에는 밝게. 물속에서는 숨긴다.
+ * - 누르면 우주로(달을 바라보며 발사). 마우스를 올리면 말풍선이 "눌러서 달나라로!"로 바뀐다.
  */
 import { useEffect, useMemo, useRef } from 'react';
 import { CanvasTexture, type Group, type Sprite, SRGBColorSpace } from 'three';
+import type { ThreeEvent } from '@react-three/fiber';
+import { useGame } from '@/src/store/game';
+import { anyModalOpen } from '@/src/ui/panelControl';
+import { canLaunch, launchToSpace } from '@/src/space/realm';
 import { smoothstep } from '@/src/lib/math';
 import { ORDER, registerSystem } from '@/src/game/systems';
 import { engine } from '@/src/game/engine';
@@ -50,8 +55,7 @@ export function moonInSky(lat: number, lon: number, out: { x: number; y: number;
   return Math.max(DIAM.min, Math.min(DIAM.max, real));
 }
 
-function drawBubble(g: CanvasRenderingContext2D): void {
-  const text = '줴줴이야~ 🐰🐰';
+function drawBubble(g: CanvasRenderingContext2D, text = '줴줴이야~ 🐰🐰'): void {
   g.font = '700 30px Pretendard, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
   const w = Math.min(SIZE - 8, g.measureText(text).width + 30);
   const h = 48;
@@ -72,9 +76,10 @@ function drawBubble(g: CanvasRenderingContext2D): void {
   g.fillText(text, SIZE / 2, y + h / 2 + 1);
 }
 
-function drawMoon(g: CanvasRenderingContext2D, pound: number, talk: boolean): void {
+function drawMoon(g: CanvasRenderingContext2D, pound: number, talk: boolean, hover: boolean): void {
   g.clearRect(0, 0, SIZE, H);
-  if (talk) drawBubble(g);
+  if (hover) drawBubble(g, '🚀 눌러서 달나라로!');
+  else if (talk) drawBubble(g);
   g.save();
   g.translate(0, TOP);
   const c = SIZE / 2;
@@ -120,6 +125,24 @@ function drawMoon(g: CanvasRenderingContext2D, pound: number, talk: boolean): vo
 export function RabbitMoon() {
   const group = useRef<Group>(null);
   const sprite = useRef<Sprite>(null);
+  const hoverRef = useRef(false);
+  const setHover = (v: boolean) => {
+    hoverRef.current = v;
+    document.body.style.cursor = v ? 'pointer' : '';
+  };
+  useEffect(() => () => setHover(false), []);
+  /** 플레이 중이고 패널이 닫혀 있을 때만 누를 수 있다 */
+  const clickable = () => {
+    const g = useGame.getState();
+    return g.screen === 'playing' && !anyModalOpen(g.panels) && !g.panels.chat && canLaunch();
+  };
+  const onClick = (e: ThreeEvent<MouseEvent>) => {
+    // 시점 드래그가 끝난 것이면 무시
+    if (e.delta > 6 || !clickable()) return;
+    e.stopPropagation();
+    setHover(false);
+    void launchToSpace({ faceMoon: true });
+  };
   const { canvas, tex } = useMemo(() => {
     const canvas = document.createElement('canvas');
     canvas.width = SIZE;
@@ -161,10 +184,11 @@ export function RabbitMoon() {
       const pound = Math.round(Math.max(0, Math.sin(t * 5.2)) * 4) / 4;
       // 7초마다 2.6초 동안 "줴줴이야~"(말풍선도 캔버스에 그린다: drei Html은 장면 전환 때 removeChild 오류)
       const talk = t % 7 < 2.6;
-      const key = `${pound}|${talk}`;
+      const hover = hoverRef.current;
+      const key = `${pound}|${talk}|${hover}`;
       if (g && key !== lastKey) {
         lastKey = key;
-        drawMoon(g, pound, talk);
+        drawMoon(g, pound, talk, hover);
         tex.needsUpdate = true;
       }
     });
@@ -172,7 +196,19 @@ export function RabbitMoon() {
   return (
     <group ref={group}>
       {/* center: 스프라이트 기준점을 달 원판 중심(아래에서 SIZE/2)에 둔다 */}
-      <sprite ref={sprite} renderOrder={-1} frustumCulled={false} center={[0.5, SIZE / 2 / H]}>
+      <sprite
+        ref={sprite}
+        renderOrder={-1}
+        frustumCulled={false}
+        center={[0.5, SIZE / 2 / H]}
+        onClick={onClick}
+        onPointerOver={(e) => {
+          if (!clickable()) return;
+          e.stopPropagation();
+          setHover(true);
+        }}
+        onPointerOut={() => setHover(false)}
+      >
         <spriteMaterial map={tex} transparent depthWrite={false} fog={false} toneMapped={false} />
       </sprite>
     </group>
