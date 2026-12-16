@@ -1,6 +1,6 @@
 'use client';
 /** 우측 상단: 세계 미니맵 + 바로 아래 줄(메인으로, 주변 N명, 위치 공유/지도/여권/설정) */
-import { House, Map as MapIcon, MapPin, Settings, Stamp } from 'lucide-react';
+import { House, Map as MapIcon, MapPin, Settings, Shirt, Stamp } from 'lucide-react';
 import { useGame } from '@/src/store/game';
 import { useNet } from '@/src/store/net';
 import { player } from '@/src/game/player/playerState';
@@ -61,6 +61,9 @@ export function TopRightBar({ compact }: { compact: boolean }) {
         </IconButton>
         <IconButton label="세계 지도 (M)" active={panels.map} onClick={() => togglePanel('map')}>
           <MapIcon size={18} />
+        </IconButton>
+        <IconButton label="캐릭터 (K)" active={panels.character} onClick={() => togglePanel('character')}>
+          <Shirt size={18} />
         </IconButton>
         <IconButton label="여권 (P)" active={panels.passport} onClick={() => togglePanel('passport')}>
           <Stamp size={18} />

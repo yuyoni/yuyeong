@@ -134,3 +134,170 @@ export function materialKey(a: Appearance, mainColor: string): string {
 export function faceKey(f: Face, skin: string, expr: string): string {
   return `${f.eyes}|${f.mouth}|${f.brows}|${f.blush ? 1 : 0}|${skin}|${expr}`;
 }
+
+// ───────────── 명시적 외형(B-2): 캐릭터 패널에서 고르고 localStorage에 필드로 저장 ─────────────
+
+/** 캐릭터 패널의 머리색 8개(예전 '염색'은 민트·분홍 두 개로 분리) */
+export const HAIR_PALETTE = ['#1B1714', '#3B2418', '#7A5232', '#E2C07A', '#8E3B22', '#A8A8A8', DYED[0], DYED[1]] as const;
+/** 키 단계(0~7) → 배율 0.92~1.08 */
+export const HEIGHT_STEPS = 8;
+export const heightFromStep = (i: number): number => 0.92 + (0.16 * i) / (HEIGHT_STEPS - 1);
+
+/** 명시적 외형 필드(인덱스는 위 목록 기준). 주 색(수영복·수영모)은 프로필 color */
+export interface Look {
+  body: number;
+  height: number;
+  skin: number;
+  hairStyle: number;
+  hairColor: number;
+  suit: number;
+  accent: number;
+  eyes: number;
+  mouth: number;
+  brows: number;
+  blush: boolean;
+  goggles: boolean;
+  cap: boolean;
+}
+
+export const LOOK_RANGES = {
+  body: BODY_TYPES.length,
+  height: HEIGHT_STEPS,
+  skin: SKIN_TONES.length,
+  hairStyle: HAIR_STYLES.length,
+  hairColor: HAIR_PALETTE.length,
+  suit: SUITS.length,
+  accent: ACCENT_COLORS.length,
+  eyes: EYES.length,
+  mouth: MOUTHS.length,
+  brows: BROWS.length,
+} as const;
+type IndexField = keyof typeof LOOK_RANGES;
+const INDEX_FIELDS = Object.keys(LOOK_RANGES) as IndexField[];
+
+export const DEFAULT_LOOK: Look = {
+  body: 1,
+  height: 4,
+  skin: 1,
+  hairStyle: 0,
+  hairColor: 1,
+  suit: 0,
+  accent: 0,
+  eyes: 0,
+  mouth: 0,
+  brows: 0,
+  blush: true,
+  goggles: true,
+  cap: false,
+};
+
+/**
+ * 네트워크 `ap` 비트 패킹(32비트 부호 없는 정수). 상위 4비트 태그 0xA = 패킹된 외형.
+ * 태그가 없으면 예전 시드로 본다(lookFromSeed).
+ */
+export const LOOK_TAG = 0xa;
+export const LOOK_BITS: readonly [keyof Look, number][] = [
+  ['body', 2],
+  ['height', 3],
+  ['skin', 3],
+  ['hairStyle', 3],
+  ['hairColor', 3],
+  ['suit', 2],
+  ['accent', 3],
+  ['eyes', 2],
+  ['mouth', 2],
+  ['brows', 2],
+  ['blush', 1],
+  ['goggles', 1],
+  ['cap', 1],
+];
+
+export function isPackedLook(ap: number): boolean {
+  return ap >>> 28 === LOOK_TAG;
+}
+
+export function packLook(l: Look): number {
+  let v = 0;
+  let shift = 0;
+  for (const [k, bits] of LOOK_BITS) {
+    const raw = l[k];
+    const n = typeof raw === 'boolean' ? (raw ? 1 : 0) : raw;
+    v |= (n & ((1 << bits) - 1)) << shift;
+    shift += bits;
+  }
+  return ((LOOK_TAG << 28) | v) >>> 0;
+}
+
+/** 패킹 해제. 범위 밖 인덱스(예: 체형 3, 머리 7)는 그 필드만 기본값 */
+export function unpackLook(ap: number): Look {
+  const out: Look = { ...DEFAULT_LOOK };
+  let shift = 0;
+  for (const [k, bits] of LOOK_BITS) {
+    const n = (ap >>> shift) & ((1 << bits) - 1);
+    shift += bits;
+    if (k === 'blush' || k === 'goggles' || k === 'cap') out[k] = n === 1;
+    else if (n < LOOK_RANGES[k as IndexField]) out[k as IndexField] = n;
+  }
+  return out;
+}
+
+/** localStorage 값 검증(필드별 기본값 대체) */
+export function sanitizeLook(raw: unknown): Look | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const r = raw as Record<string, unknown>;
+  const out: Look = { ...DEFAULT_LOOK };
+  for (const k of INDEX_FIELDS) {
+    const v = r[k];
+    if (typeof v === 'number' && Number.isInteger(v) && v >= 0 && v < LOOK_RANGES[k]) out[k] = v;
+  }
+  for (const k of ['blush', 'goggles', 'cap'] as const) if (typeof r[k] === 'boolean') out[k] = r[k];
+  return out;
+}
+
+/** 예전 시드 → 같은 모습의 명시적 외형(appearanceFromSeed와 같은 난수 순서) */
+export function lookFromSeed(seed: number): Look {
+  const rnd = mulberry32(seed);
+  const idx = (n: number) => Math.floor(rnd() * n) % n;
+  const body = idx(BODY_TYPES.length);
+  const h = rnd();
+  const skin = idx(SKIN_TONES.length);
+  const hairStyle = idx(HAIR_STYLES.length);
+  const hc = idx(HAIR_COLORS.length);
+  const dyed = idx(DYED.length);
+  const hairColor = HAIR_COLORS[hc] === 'dyed' ? 6 + dyed : hc;
+  const suit = idx(SUITS.length);
+  const accent = idx(ACCENT_COLORS.length);
+  const goggles = rnd() < 0.4;
+  const cap = rnd() < 0.25;
+  const eyes = idx(EYES.length);
+  const mouth = idx(MOUTHS.length);
+  const brows = idx(BROWS.length);
+  const blush = rnd() < 0.5;
+  return { body, height: Math.round(h * (HEIGHT_STEPS - 1)), skin, hairStyle, hairColor, suit, accent, eyes, mouth, brows, blush, goggles, cap };
+}
+
+export function randomLook(): Look {
+  return lookFromSeed(randomSeed());
+}
+
+export function lookToAppearance(l: Look): Appearance {
+  return {
+    body: BODY_TYPES[l.body],
+    height: heightFromStep(l.height),
+    skin: SKIN_TONES[l.skin],
+    hairStyle: HAIR_STYLES[l.hairStyle],
+    hairColor: HAIR_PALETTE[l.hairColor],
+    suit: SUITS[l.suit],
+    suitAccent: ACCENT_COLORS[l.accent],
+    goggles: l.goggles,
+    swimCap: l.cap,
+    face: { eyes: EYES[l.eyes], mouth: MOUTHS[l.mouth], brows: BROWS[l.brows], blush: l.blush },
+  };
+}
+
+/** 네트워크 `ap` → 외형(패킹이면 해제, 아니면 예전 시드) */
+export function appearanceFromAp(ap: number): Appearance {
+  return lookToAppearance(isPackedLook(ap) ? unpackLook(ap) : lookFromSeed(ap));
+}
+
+export const lookEquals = (a: Look, b: Look): boolean => packLook(a) === packLook(b);

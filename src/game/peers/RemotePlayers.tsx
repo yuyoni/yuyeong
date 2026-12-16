@@ -13,7 +13,7 @@ import { engine } from '@/src/game/engine';
 import { ORDER, registerSystem } from '@/src/game/systems';
 import { player } from '@/src/game/player/playerState';
 import { createSwimmer } from '@/src/game/player/Swimmer';
-import { appearanceFromSeed } from '@/src/game/player/appearance';
+import { appearanceFromAp } from '@/src/game/player/appearance';
 import { SwimAnimator, type EmoteKind } from '@/src/game/player/swimAnimation';
 import { POSTURE, pitchAdd, travelPitch } from '@/src/game/player/posture';
 import type { Stroke } from '@/src/game/player/PlayerController';
@@ -32,6 +32,8 @@ import type { SwimAudio } from '@/src/audio/swim/SwimAudio';
 /** 닉네임 태그 높이(px): 말풍선은 그 위 4px */
 const TAG_PX = 22;
 const VOICE = { max: 4, near: 25, far: 35 } as const;
+/** 외형 교체 전환의 절반(초): 작아지기 0.15 + 커지기 0.15 */
+const SWAP_HALF = 0.15;
 let activeVoices = 0;
 
 export function RemotePlayers() {
@@ -70,11 +72,13 @@ export function RemotePlayers() {
 
 function RemoteAvatar({ id }: { id: string }) {
   const peer = net.store.peers.get(id);
-  const [look, setLook] = useState(() => ({ ap: peer?.ap ?? 0, color: peer?.color ?? '#5FD4D6', name: peer?.name ?? '…' }));
-  const rig = useMemo(() => createSwimmer(appearanceFromSeed(look.ap), look.color), [look.ap]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [look, setLook] = useState(() => ({ ap: peer?.ap ?? 0, color: peer?.color ?? '#5FD4D6', name: peer?.name ?? '…', hello: peer?.hasHello ?? false }));
+  const rig = useMemo(() => createSwimmer(appearanceFromAp(look.ap), look.color), [look.ap]); // eslint-disable-line react-hooks/exhaustive-deps
   const anim = useMemo(() => new SwimAnimator(), []);
   const tagGroup = useRef<Group>(null);
   const tagEl = useRef<HTMLDivElement>(null);
+  /** 외형 교체 전환(0.3초): 1 = 이전 모습 작아지기, 2 = 새 모습 커지기 */
+  const swap = useRef({ phase: 0, t: 0 });
 
   useEffect(() => rig.setColor(look.color), [rig, look.color]);
   useEffect(() => () => rig.dispose(), [rig]);
@@ -102,6 +106,8 @@ function RemoteAvatar({ id }: { id: string }) {
     const face = { speed: 0, breathing: false, happy: false };
     let lookAcc = 0;
     let first = true;
+    const apNow = look.ap;
+    const helloNow = look.hello;
 
     const off = registerSystem(ORDER.peers, (dt) => {
       const p = net.store.peers.get(id);
@@ -109,11 +115,32 @@ function RemoteAvatar({ id }: { id: string }) {
         rig.root.visible = false;
         return;
       }
-      // 외형·이름 변경(hello)은 초당 4회만 React에 반영
+      // 외형이 바뀌면 0.3초 전환(작아졌다 새 모습으로 커지기 + 거품). 이름·색은 초당 4회만 React에 반영
+      const sw = swap.current;
+      if (sw.phase === 0 && p.ap !== apNow && !helloNow) {
+        // hello 전 기본 외형 → 첫 hello: 전환 없이 바로
+        setLook({ ap: p.ap, color: p.color, name: p.name, hello: p.hasHello });
+      } else if (sw.phase === 0 && p.ap !== apNow) {
+        sw.phase = 1;
+        sw.t = 0;
+        geoToLocal(sample, engine.origin, loc);
+        bubbleApi.burst(loc.x, sample.y + 0.6, loc.z, 14);
+      }
+      if (sw.phase === 1) {
+        sw.t += dt;
+        if (sw.t >= SWAP_HALF) {
+          sw.phase = 2;
+          sw.t = 0;
+          setLook({ ap: p.ap, color: p.color, name: p.name, hello: p.hasHello });
+        }
+      } else if (sw.phase === 2) {
+        sw.t += dt;
+        if (sw.t >= SWAP_HALF) sw.phase = 0;
+      }
       lookAcc += dt;
-      if (lookAcc > 0.25) {
+      if (lookAcc > 0.25 && sw.phase === 0) {
         lookAcc = 0;
-        setLook((l) => (l.ap === p.ap && l.color === p.color && l.name === p.name ? l : { ap: p.ap, color: p.color, name: p.name }));
+        setLook((l) => (l.color === p.color && l.name === p.name && l.hello === p.hasHello ? l : { ap: l.ap, color: p.color, name: p.name, hello: p.hasHello }));
       }
       geoToLocal(sample, engine.origin, loc);
       const dx = loc.x - player.pos.x;
@@ -134,6 +161,8 @@ function RemoteAvatar({ id }: { id: string }) {
       vPitch = first ? 0 : damp(vPitch, travelPitch(sample.vx, sample.vy, sample.vz, moving), 4, dt);
       first = false;
       rig.setBody(loc.x, sample.y, loc.z, yaw, pitchAdd(anim.weights, vPitch, anim.emote === 'jump'), dt);
+      const k = sw.phase === 1 ? 1 - sw.t / SWAP_HALF : sw.phase === 2 ? sw.t / SWAP_HALF : 1;
+      rig.root.scale.setScalar(Math.max(0.001, k * k * (3 - 2 * k)));
 
       // 이름표: 80u 밖 숨김
       const tg = tagGroup.current;
@@ -183,7 +212,7 @@ function RemoteAvatar({ id }: { id: string }) {
         activeVoices--;
       }
     };
-  }, [id, rig, anim]);
+  }, [id, rig, anim, look.ap, look.hello]);
 
   return (
     <>

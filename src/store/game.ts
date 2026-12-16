@@ -5,7 +5,7 @@ import { randomNickname } from '@/src/lib/nickname';
 import { STORAGE_KEYS, storage } from '@/src/lib/storage';
 import type { Geo } from '@/src/world/geo';
 import { OPEN_SEA, type RegionInfo } from '@/src/world/regions';
-import { parseSeed, randomSeed } from '@/src/game/player/appearance';
+import { lookFromSeed, parseSeed, randomLook, sanitizeLook, type Look } from '@/src/game/player/appearance';
 
 export type Screen = 'start' | 'loading' | 'playing';
 
@@ -13,8 +13,8 @@ export interface Profile {
   id: string;
   name: string;
   color: string;
-  /** 아바타 외형 시드(32비트). 처음 한 번 무작위로 만들고 저장, 네트워크 Hello의 `ap` */
-  ap: number;
+  /** 명시적 외형(캐릭터 패널). 네트워크 Hello의 `ap`는 packLook(look) */
+  look: Look;
 }
 
 export interface Toast {
@@ -43,6 +43,8 @@ export interface Panels {
   settings: boolean;
   /** 메인 메뉴로 돌아가기 확인 */
   home: boolean;
+  /** 캐릭터 꾸미기(K) */
+  character: boolean;
   chat: boolean;
 }
 
@@ -91,13 +93,25 @@ function isProfile(v: unknown): v is Profile {
   );
 }
 
+/**
+ * 프로필 불러오기. 외형은 명시적 필드(look)로 저장한다.
+ * 예전 저장값(ap 시드만 있음)은 같은 모습의 look으로 바꿔 저장한다.
+ */
+export function migrateProfile(saved: Partial<Profile> & { ap?: unknown } | null, newId: () => string): { profile: Profile; changed: boolean } {
+  const color = saved && (CAP_COLORS as readonly string[]).includes(saved.color ?? '') ? (saved.color as string) : CAP_COLORS[3];
+  const fromLook = sanitizeLook(saved?.look);
+  const seed = parseSeed(saved?.ap);
+  const look = fromLook ?? (seed !== null ? lookFromSeed(seed) : randomLook());
+  const profile: Profile = { id: saved?.id || newId(), name: saved?.name || randomNickname(), color, look };
+  const changed = !saved || !fromLook || saved.ap !== undefined;
+  return { profile, changed };
+}
+
 function loadProfile(): Profile {
   const saved = storage.getJSON(STORAGE_KEYS.profile, isProfile);
-  const color = saved && (CAP_COLORS as readonly string[]).includes(saved.color) ? saved.color : CAP_COLORS[3];
-  const ap = parseSeed(saved?.ap) ?? randomSeed();
-  const profile = { id: saved?.id || uuid(), name: saved?.name || randomNickname(), color, ap };
-  // 새로 만든 시드는 바로 저장(새로고침해도 같은 모습)
-  if (saved?.ap !== ap) storage.setJSON(STORAGE_KEYS.profile, profile);
+  const { profile, changed } = migrateProfile(saved as (Profile & { ap?: unknown }) | null, uuid);
+  // 새로 만들었거나 옮긴 값은 바로 저장(새로고침해도 같은 모습)
+  if (changed) storage.setJSON(STORAGE_KEYS.profile, profile);
   return profile;
 }
 
@@ -121,7 +135,7 @@ export const useGame = create<GameState>()(
       underwater: false,
       noFloor: false,
     },
-    panels: { map: false, passport: false, settings: false, home: false, chat: false },
+    panels: { map: false, passport: false, settings: false, home: false, character: false, chat: false },
     toasts: [],
     loadProgress: 0,
     setScreen: (screen) => set({ screen }),
@@ -137,10 +151,10 @@ export const useGame = create<GameState>()(
       const cur = get().panels;
       const next = open ?? !cur[k];
       // 모달 패널(map/settings/passport/home)은 동시에 하나만
-      const base = k === 'chat' ? cur : { ...cur, map: false, passport: false, settings: false, home: false };
+      const base = k === 'chat' ? cur : { ...cur, map: false, passport: false, settings: false, home: false, character: false };
       set({ panels: { ...base, [k]: next } });
     },
-    closePanels: () => set({ panels: { map: false, passport: false, settings: false, home: false, chat: false } }),
+    closePanels: () => set({ panels: { map: false, passport: false, settings: false, home: false, character: false, chat: false } }),
     pushToast: (t) => {
       const now = Date.now();
       if (t.key) {

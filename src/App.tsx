@@ -37,7 +37,8 @@ import { loadLastPosition, saveLastPosition } from '@/src/game/lastPosition';
 import { usePanelControl } from '@/src/ui/panelControl';
 import { usePassport } from '@/src/store/passport';
 import type { Geo } from '@/src/world/geo';
-import { randomSeed } from '@/src/game/player/appearance';
+import { packLook } from '@/src/game/player/appearance';
+import { CharacterPanel } from '@/src/ui/CharacterPanel';
 import { resolveRandomSpawn, spawnToastTitle } from '@/src/game/spawn';
 import type { SpawnOption } from '@/src/store/game';
 
@@ -88,7 +89,6 @@ async function diveNow(view: DebugView | null) {
 function Game() {
   const screen = useGame((s) => s.screen);
   const profile = useGame((s) => s.profile);
-  const setProfile = useGame((s) => s.setProfile);
   const [debug] = useState(isDebug);
   const [netDebug] = useState(() => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('netdebug') === '1');
   const [view] = useState(() => (typeof window === 'undefined' ? null : parseDebugView(window.location.search)));
@@ -167,13 +167,13 @@ function Game() {
             <h1 className="anim-rise text-display font-extrabold tracking-[0.3em] text-foam">유영</h1>
             <p className="mb-4 text-body text-mist">지구의 바다를, 헤엄쳐서.</p>
             <div className="mb-4 flex flex-col items-center">
-              <AvatarPreview seed={profile.ap} color={profile.color} />
+              <AvatarPreview seed={packLook(profile.look)} color={profile.color} />
               <button
                 type="button"
-                onClick={() => setProfile({ ap: randomSeed() })}
+                onClick={() => useGame.getState().togglePanel('character', true)}
                 className="glass -mt-2 h-9 !rounded-full px-4 text-caption font-semibold text-foam hover:bg-ocean/60"
               >
-                🎲 다시 뽑기
+                👕 캐릭터 꾸미기
               </button>
             </div>
             <label className="mb-3 block">
@@ -242,6 +242,7 @@ function Game() {
           <HomeConfirm />
         </>
       )}
+      {(screen === 'start' || screen === 'playing') && <CharacterPanel />}
       <Toasts />
       {debug && <DebugOverlay />}
       {netDebug && screen === 'playing' && <NetDebugPanel />}
