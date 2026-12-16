@@ -16,6 +16,9 @@ export interface ChatLine {
 
 interface NetState {
   status: NetStatus;
+  /** 실제 사용 중인 전송 */
+  mode: 'ws' | 'p2p' | 'off';
+  setMode: (m: 'ws' | 'p2p' | 'off') => void;
   peerCount: number;
   /** 시작 화면 "지금 바다에 약 N명" */
   lobbyCount: number | null;
@@ -31,6 +34,8 @@ let seq = 1;
 
 export const useNet = create<NetState>()((set, get) => ({
   status: 'offline',
+  mode: 'off',
+  setMode: (mode) => set({ mode }),
   peerCount: 0,
   lobbyCount: null,
   chat: [],

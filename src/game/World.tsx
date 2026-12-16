@@ -19,6 +19,8 @@ import { QualityController } from './QualityController';
 import { Seabed } from './terrain/Seabed';
 import { FarTerrain } from './terrain/FarTerrain';
 import { SeabedDecor } from './terrain/SeabedDecor';
+import { RemotePlayers } from './peers/RemotePlayers';
+import { NetSync } from '@/src/net/NetSync';
 
 /** 씬 루트 */
 export function World() {
@@ -33,6 +35,8 @@ export function World() {
       <OceanSurface />
       <OceanHorizon />
       <Player />
+      <RemotePlayers />
+      <NetSync />
       <CameraRig />
       <UnderwaterFog />
       <GodRays />

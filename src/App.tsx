@@ -25,6 +25,8 @@ import { WeatherChip } from '@/src/ui/WeatherChip';
 import { DeepCaption } from '@/src/ui/DeepCaption';
 import { wantsTouchUi } from '@/src/input/touch';
 import { DebugOverlay } from '@/src/ui/DebugOverlay';
+import { NetDebugPanel } from '@/src/ui/NetDebugPanel';
+import { net } from '@/src/net/NetClient';
 import { Toasts } from '@/src/ui/Toasts';
 import { WorldMap } from '@/src/ui/WorldMap';
 import { Passport } from '@/src/ui/Passport';
@@ -84,6 +86,7 @@ function Game() {
   const profile = useGame((s) => s.profile);
   const setProfile = useGame((s) => s.setProfile);
   const [debug] = useState(isDebug);
+  const [netDebug] = useState(() => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('netdebug') === '1');
   const [view] = useState(() => (typeof window === 'undefined' ? null : parseDebugView(window.location.search)));
   const [touchUi] = useState(wantsTouchUi);
   const spawnId = useGame((s) => s.spawnId);
@@ -92,11 +95,11 @@ function Game() {
   usePanelControl();
 
   useEffect(() => {
-    if (debug) {
+    if (debug || netDebug) {
       // 디버그 전용 콘솔 핸들(자동 검증용)
-      (window as unknown as Record<string, unknown>).__yy = { player, engine, input, useGame, useSettings, useQuality, usePassport, cameraState, underwaterState, audio, weatherState, remotePeers, shared, decorStats, bubbleApi };
+      (window as unknown as Record<string, unknown>).__yy = { player, engine, input, useGame, useSettings, useQuality, usePassport, cameraState, underwaterState, audio, weatherState, remotePeers, shared, decorStats, bubbleApi, net };
     }
-  }, [debug]);
+  }, [debug, netDebug]);
 
   useEffect(() => {
     void loadStaticData().then(() => {
@@ -197,6 +200,7 @@ function Game() {
       )}
       <Toasts />
       {debug && <DebugOverlay />}
+      {netDebug && screen === 'playing' && <NetDebugPanel />}
     </>
   );
 }

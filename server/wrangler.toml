@@ -1,0 +1,17 @@
+# 유영 실시간 릴레이(06 문서 9절). 무료 플랜: SQLite 백엔드 클래스로 만들지만 저장 API는 호출하지 않는다.
+name = "yuyeong-relay"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+
+[[durable_objects.bindings]]
+name = "CELLS"
+class_name = "OceanCell"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["OceanCell"]
+
+[vars]
+# 쉼표 구분, `*` 와일드카드 가능. 배포한 Vercel 도메인으로 좁히는 것을 권장
+# 예: "https://yuyeong.vercel.app,https://yuyeong-*-myname.vercel.app,http://localhost:3000"
+ALLOWED_ORIGINS = "http://localhost:3000,http://127.0.0.1:3000,http://localhost:4173,https://*.vercel.app"

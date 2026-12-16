@@ -207,6 +207,32 @@ body {
   border: 1px solid rgba(230, 247, 249, 0.1);
   box-shadow: 0 2px 8px rgba(1, 11, 20, 0.18);
 }
+/* 원격 플레이어 닉네임 태그(02 문서 3.4): 머리 위 가운데, 말풍선은 그 위 4px */
+.name-tag {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: rgba(1, 11, 20, 0.5);
+  color: var(--color-foam);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  user-select: none;
+}
+.name-tag-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  flex: none;
+}
+
 /* 최대 3줄, 넘으면 말줄임(패딩 영역에 4번째 줄이 비치지 않게 안쪽 요소에서 자른다) */
 .chat-bubble-text {
   display: -webkit-box;
