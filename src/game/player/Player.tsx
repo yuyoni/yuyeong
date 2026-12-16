@@ -20,10 +20,12 @@ import { EMOTES, P, SwimAnimator } from './swimAnimation';
 import { POSTURE, pitchAdd, travelPitch } from './posture';
 import { skyWeather } from '@/src/game/sky/skyWeather';
 import { skyIsland } from '@/src/game/sky/islandState';
+import { useRealm } from '@/src/space/flightState';
 
 const faceState = { speed: 0, breathing: false, happy: false };
 
 export function Player() {
+  const inSpace = useRealm((s) => s.realm === 'space');
   const profile = useGame((s) => s.profile);
   // 외형(profile.look)이 바뀌면 다시 만들고, 색 변경은 아래 effect에서 반영
   const lookKey = lookKeyOf(profile.look);
@@ -38,6 +40,7 @@ export function Player() {
     let vPitch = 0;
     const offs = [
       registerSystem(ORDER.player, (dt) => {
+        if (useRealm.getState().realm === 'space') return;
         if (useGame.getState().screen !== 'playing') {
           // 시작/로딩 화면: 수면에 떠 있기만
           player.waveH = engine.waveHeightAt(player.pos.x, player.pos.z);
@@ -66,9 +69,11 @@ export function Player() {
         if (controls.emote > 0) triggerEmote(EMOTES[controls.emote - 1]);
       }),
       registerSystem(ORDER.rebase, () => {
+        if (useRealm.getState().realm === 'space') return;
         maybeRebase(player.pos);
       }),
       registerSystem(ORDER.tiles, () => {
+        if (useRealm.getState().realm === 'space') return;
         const g = player.geo;
         if (player.cruising) {
           const v = player.vel;
@@ -77,6 +82,7 @@ export function Player() {
         } else engine.world.stream(g.lon, g.lat);
       }),
       registerSystem(ORDER.fx, (dt) => {
+        if (useRealm.getState().realm === 'space') return;
         const wrapped = anim.update(dt, player.stroke, player.speed);
         if (wrapped) playerFx.strokeCount++;
         playerFx.strokePhase = anim.phase - Math.floor(anim.phase);
@@ -147,9 +153,11 @@ export function Player() {
 
   return (
     <>
-      <primitive object={rig.root} />
-      <EmoteFx anchor={rig.headTop} subscribe={onLocalEmote} />
-      <ChatBubbles anchor={rig.headTop} id={SELF_ID} />
+      <group visible={!inSpace}>
+        <primitive object={rig.root} />
+        <EmoteFx anchor={rig.headTop} subscribe={onLocalEmote} />
+        <ChatBubbles anchor={rig.headTop} id={SELF_ID} />
+      </group>
     </>
   );
 }

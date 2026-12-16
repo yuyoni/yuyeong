@@ -79,7 +79,6 @@ function OceanScene() {
         <SkyEnvironment />
         <SkyIsland />
       </group>
-      <Player />
       <RemotePlayers />
       <SpaceFriendMarkers />
       <CameraRig />
@@ -98,6 +97,7 @@ export function World() {
     <>
       {/* 네트워크는 바다/우주 전환에도 끊기지 않게 장면 밖에 둔다 */}
       <NetSync />
+      <Player />
       {realm === 'space' ? <SpaceScene /> : <OceanScene />}
     </>
   );
