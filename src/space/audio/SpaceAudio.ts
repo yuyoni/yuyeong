@@ -6,6 +6,7 @@
  * 볼륨: 설정의 전체 × (배경 = 음악·환경, 효과음 = 효과음)
  */
 import type { SpaceSfx } from './spaceSfx';
+import { crackleSound } from '../wakppu/crackField';
 
 /** C 장조 5음계(도레미솔라), MIDI */
 const PENTA = [60, 62, 64, 67, 69];
@@ -249,7 +250,40 @@ export class SpaceAudio {
     src.stop(at + dur + 0.05);
   }
 
-  play(e: SpaceSfx): void {
+  /** 왁뿌 껍질 "빠지직": 첫 "빠" + 잘게 부서지는 딸깍들 + 말랑한 "뿍"(crackField.crackleSound) */
+  private crackle(intensity: number): void {
+    const ctx = this.ctx;
+    const at = ctx.currentTime + 0.005;
+    const s = crackleSound(intensity, Math.random);
+    // 빠: 아주 짧은 고역 노이즈
+    this.burst(at, 0.025, 'highpass', 2600, 1, s.snap * 0.55);
+    for (const c of s.clicks) this.burst(at + c.t, c.dur, 'bandpass', c.f, 2.5, c.vol * 0.5);
+    // 뿍: 속이 눌리는 낮은 소리
+    this.burst(at + s.squishAt, 0.12 + intensity * 0.1, 'lowpass', 380, 0.7, s.squish * 0.5);
+    if (intensity > 0.6) this.tone('sine', 140, 60, 0.18, 0.12 * intensity, at);
+  }
+
+  /** 짧은 노이즈 조각(빠른 어택, 지수 감쇠) */
+  private burst(at: number, dur: number, type: BiquadFilterType, f: number, q: number, vol: number): void {
+    const ctx = this.ctx;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuf;
+    const fl = ctx.createBiquadFilter();
+    fl.type = type;
+    fl.frequency.value = f;
+    fl.Q.value = q;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, at);
+    g.gain.linearRampToValueAtTime(vol, at + 0.0015);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+    src.connect(fl);
+    fl.connect(g);
+    g.connect(this.sfx);
+    src.start(at, Math.random() * 1.5);
+    src.stop(at + dur + 0.02);
+  }
+
+  play(e: SpaceSfx, v = 0.5): void {
     if (this.disposed) return;
     const t = this.ctx.currentTime;
     switch (e) {
@@ -260,7 +294,16 @@ export class SpaceAudio {
       case 'cruiseOff':
       case 'cruiseMoon':
       case 'cruiseMars':
+      case 'cruiseWakppu':
         this.noise(0.6, 0.18, 'lowpass', 2400, 200);
+        break;
+      case 'crack':
+        this.crackle(v);
+        break;
+      case 'pop':
+        // 커다란 왁뿌볼이 다 깨짐: 큰 빠지직 + 뽀용
+        this.crackle(1);
+        this.tone('sine', 520, 260, 0.25, 0.14 * Math.max(0.4, v), this.ctx.currentTime + 0.12, true);
         break;
       case 'crash':
         // 쾅(레이스에서 바위에 부딪힘)

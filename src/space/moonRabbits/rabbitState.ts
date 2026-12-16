@@ -5,7 +5,7 @@
  * - 같이 사진(F): 카운트다운 → 다 같이 "줴줴이야~!" → 찰칵(캔버스 + 말풍선·캡션 합성)
  */
 import { create } from 'zustand';
-import { useSettings } from '@/src/store/settings';
+import { speak } from '../voice';
 import { SPACE, type Vec3 } from '../spaceMath';
 import { engine } from '@/src/game/engine';
 import type { PhotoPoseId } from './photoPoses';
@@ -120,26 +120,9 @@ export const rabbitRt = {
   noticed: false,
 };
 
-/** 브라우저 음성 합성으로 "줴줴이야~"(무료, 오프라인 가능). 없으면 조용히 넘어간다 */
+/** 브라우저 음성 합성으로 "줴줴이야~"(무료, 오프라인 가능). 여자 목소리를 높은 음으로. 없으면 조용히 넘어간다 */
 export function speakJwe(pitch: number, delayMs = 0, text: string = RABBITS.line): void {
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-  const st = useSettings.getState();
-  const vol = (st.volMaster / 100) * (st.volSfx / 100);
-  if (vol <= 0.01) return;
-  window.setTimeout(() => {
-    try {
-      const u = new SpeechSynthesisUtterance(text);
-      u.lang = 'ko-KR';
-      u.pitch = pitch;
-      u.rate = 1.08;
-      u.volume = Math.min(1, vol);
-      const ko = window.speechSynthesis.getVoices().find((v) => v.lang.startsWith('ko'));
-      if (ko) u.voice = ko;
-      window.speechSynthesis.speak(u);
-    } catch {
-      /* 음성 합성 실패는 무시 */
-    }
-  }, delayMs);
+  speak(text, { kind: 'female', pitch, rate: 1.08, delayMs });
 }
 
 /** 사진 단계 전환 */

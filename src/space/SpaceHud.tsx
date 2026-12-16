@@ -10,6 +10,8 @@ import { useElon } from './mars/elonState';
 import { closeOffer, startRace, talkToElon } from './mars/actions';
 import { TeslaRace } from './mars/race/TeslaRace';
 import { TESLA_CAP_SCORE, useRewards } from '@/src/store/rewards';
+import { useWakppu } from './wakppu/wakppuState';
+import { WAKPPU_TYPES } from './wakppu/wakppuTypes';
 import { useStarbook } from '@/src/store/starbook';
 import { CONSTELLATIONS } from './constellations';
 import { useGame } from '@/src/store/game';
@@ -29,6 +31,8 @@ export function SpaceHud({ compact }: { compact: boolean }) {
   const rabbitNear = usePhoto((s) => s.near);
   const rabbitKm = usePhoto((s) => s.km);
   const photoPhase = usePhoto((s) => s.phase);
+  const wakKm = useWakppu((s) => s.km);
+  const wakZone = useWakppu((s) => s.zone);
   const elonNear = useElon((s) => s.near);
   const elonKm = useElon((s) => s.km);
   const offer = useElon((s) => s.offer);
@@ -65,7 +69,14 @@ export function SpaceHud({ compact }: { compact: boolean }) {
           {hud.cruising && <div className="mt-1 font-bold text-sun">🚀 돌진 중 · Q로 멈추기</div>}
           {hud.walkOn && (
             <div className="mt-1 font-bold text-sun">
-              {hud.sprinting ? '🐇 질주 중 · Q로 멈추기' : `${hud.walkOn === 'mars' ? '🔴 화성' : '🌙 달'} 위를 걷는 중 · Q 질주 · Space 점프 · 꾹 누르면 우주로`}
+              {hud.walkOn === 'wakppu' && wakZone >= 0 && (
+                <div>
+                  {WAKPPU_TYPES[wakZone].emoji} {WAKPPU_TYPES[wakZone].name} 왁뿌 위 · 걸으면 빠지직!
+                </div>
+              )}
+              {hud.sprinting
+                ? '🐇 질주 중 · Q로 멈추기'
+                : `${hud.walkOn === 'mars' ? '🔴 화성' : hud.walkOn === 'wakppu' ? '🫧 왁뿌 행성' : '🌙 달'} 위를 걷는 중 · Q 질주 · Space 점프 · 꾹 누르면 우주로`}
             </div>
           )}
           {hud.nearEarth && <div className="mt-1 text-sun">대기권이 가까워요</div>}
@@ -83,6 +94,7 @@ export function SpaceHud({ compact }: { compact: boolean }) {
           )}
           {!rabbitNear && <div className="mt-1 text-mist">🐰 달토끼까지 {fmt(rabbitKm)} km</div>}
           {!elonNear && <div className="text-mist">🚀 일론 머스크(화성)까지 {fmt(elonKm)} km</div>}
+          {hud.walkOn !== 'wakppu' && <div className="text-mist">🫧 왁뿌 행성까지 {fmt(wakKm)} km</div>}
         </div>
       </div>
       {rabbitNear && photoPhase === 'idle' && (
@@ -129,7 +141,7 @@ export function SpaceHud({ compact }: { compact: boolean }) {
       {!compact && (
         <div className="pointer-events-none fixed inset-x-0 bottom-4 z-10 flex justify-center">
           <div className="glass px-4 py-2 text-caption text-mist">
-            WASD 이동 · 드래그 시점 · Space/C 위/아래 · Shift 부스트 · Q 돌진 · 달에 내려 걷기 · 1~4 이모트 · Enter 채팅 · 별자리 조각 수집 (B) · 달에 토끼, 화성에 일론 머스크가 있어요
+            WASD 이동 · 드래그 시점 · Space/C 위/아래 · Shift 부스트 · Q 돌진 · 달에 내려 걷기 · 1~4 이모트 · Enter 채팅 · 별자리 조각 수집 (B) · 달에 토끼, 화성에 일론 머스크, 왁뿌 행성은 밟으면 빠지직
           </div>
         </div>
       )}

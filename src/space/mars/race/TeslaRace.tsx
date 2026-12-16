@@ -10,8 +10,7 @@ import { X } from 'lucide-react';
 import { TESLA_CAP_SCORE, useRewards } from '@/src/store/rewards';
 import { useSettings } from '@/src/store/settings';
 import { spaceSfx } from '../../audio/spaceSfx';
-import { speakJwe } from '../../moonRabbits/rabbitState';
-import { endRace, recordRaceScore } from '../actions';
+import { elonSpeak, endRace, recordRaceScore } from '../actions';
 import { useElon } from '../elonState';
 import { RACE, createRace, raceScore, stepRace, type RaceObj, type RaceState } from './raceLogic';
 
@@ -340,7 +339,7 @@ function RaceScreen() {
             spaceSfx.emit('beep');
           } else {
             spaceSfx.emit('beepHigh');
-            speakJwe(0.7, 0, '출발~!');
+            elonSpeak('출발~!');
             go('run');
           }
         }, i * 800),
