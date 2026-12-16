@@ -8,6 +8,8 @@ export interface PresetSpec {
   oceanGrid: number;
   chunkRadius: number;
   waveCount: number;
+  /** 수면 디테일 노멀 층 수 */
+  detailLayers: number;
   smaa: boolean;
   bloom: boolean;
   chromatic: boolean;
@@ -24,6 +26,7 @@ export const PRESETS: Record<Preset, PresetSpec> = {
     oceanGrid: 128,
     chunkRadius: 2,
     waveCount: 8,
+    detailLayers: 2,
     smaa: false,
     bloom: false,
     chromatic: false,
@@ -38,6 +41,7 @@ export const PRESETS: Record<Preset, PresetSpec> = {
     oceanGrid: 256,
     chunkRadius: 3,
     waveCount: 12,
+    detailLayers: 4,
     smaa: true,
     bloom: true,
     chromatic: false,
@@ -52,6 +56,7 @@ export const PRESETS: Record<Preset, PresetSpec> = {
     oceanGrid: 384,
     chunkRadius: 4,
     waveCount: 16,
+    detailLayers: 4,
     smaa: true,
     bloom: true,
     chromatic: true,

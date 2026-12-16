@@ -65,6 +65,12 @@ export const shared = {
   uWindFrame: { value: new Vector4(1, 0, 0, 0) },
   /** 풍속 m/s */
   uWind: { value: 3 },
+  /** 근거리 수면 정점 간격(u, 프리셋) */
+  uGridStep: { value: 300 / 256 },
+  /** 근거리 수면 메시 중심(로컬): 정점 변위 대역 제한 거리 기준 */
+  uOceanCenter: { value: new Vector2(0, 0) },
+  /** 디테일 노멀 층 수(프리셋 2~4) */
+  uDetailLayers: { value: 4 },
   /** 위상 기준점(로컬) */
   uWaveAnchor: { value: new Vector2(0, 0) },
   /** 세트파 위상 3개 */
