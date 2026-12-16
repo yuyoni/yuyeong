@@ -233,7 +233,7 @@ function Game() {
         </div>
       )}
       {screen === 'playing' && touchUi && <MobileControls />}
-      {screen === 'playing' && realm === 'ocean' && <TopRightBar compact={touchUi} />}
+      {screen === 'playing' && <TopRightBar compact={touchUi} realm={realm} />}
       {screen === 'playing' && realm === 'space' && <SpaceHud compact={touchUi} />}
       {screen === 'playing' && realm === 'ocean' && headingStrip && !touchUi && <HeadingStrip />}
       {screen === 'playing' && realm === 'ocean' && (

@@ -7,7 +7,7 @@ import { CHAT } from '@/src/lib/constants';
 import { useNet } from '@/src/store/net';
 import { useGame } from '@/src/store/game';
 import { player } from '@/src/game/player/playerState';
-import { BubbleStacks, acceptChat, type Vec3Like } from './chatProximity';
+import { BubbleStacks, acceptChat, type ChatWhere, type Vec3Like } from './chatProximity';
 
 /** 내 말풍선 id */
 export const SELF_ID = 'self';
@@ -77,7 +77,14 @@ export function receiveChat(
   sender: Vec3Like | null,
   me: Vec3Like = player.pos,
   radius: number = CHAT.radius,
+  /** 다른 곳(바다 ↔ 우주)에 있는 친구: 거리 판정 없이 보여 주고 로그에 위치를 붙인다 */
+  where?: ChatWhere,
 ): boolean {
+  if (where) {
+    useNet.getState().addChat({ name, color, text, self: false, where });
+    pushBubble(peerId, text);
+    return true;
+  }
   const dist = acceptChat(me, sender, radius);
   if (dist === null) return false;
   useNet.getState().addChat({ name, color, text, self: false, dist });

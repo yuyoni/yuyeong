@@ -12,6 +12,8 @@ export interface ChatLine {
   self: boolean;
   /** 받은 메시지: 보낸 사람까지 거리(m) */
   dist?: number;
+  /** 다른 곳(바다 ↔ 우주)에 있는 사람의 메시지 */
+  where?: 'space' | 'ocean';
 }
 
 interface NetState {
@@ -20,6 +22,9 @@ interface NetState {
   mode: 'ws' | 'p2p' | 'off';
   setMode: (m: 'ws' | 'p2p' | 'off') => void;
   peerCount: number;
+  /** 연결된 사람 중 우주에 있는 수 */
+  spaceCount: number;
+  setSpaceCount: (n: number) => void;
   /** 시작 화면 "지금 바다에 약 N명" */
   lobbyCount: number | null;
   chat: ChatLine[];
@@ -37,6 +42,8 @@ export const useNet = create<NetState>()((set, get) => ({
   mode: 'off',
   setMode: (mode) => set({ mode }),
   peerCount: 0,
+  spaceCount: 0,
+  setSpaceCount: (spaceCount) => set({ spaceCount }),
   lobbyCount: null,
   chat: [],
   lastChatAt: 0,

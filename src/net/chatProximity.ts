@@ -29,10 +29,23 @@ export function acceptChat(me: Vec3Like, sender: Vec3Like | null, radius: number
   return d;
 }
 
-/** 로그 표기 "해파리 (12m)". 내 메시지·거리 없음은 이름만 */
-export function chatLogName(name: string, dist: number | undefined): string {
+/** 로그 표기 "해파리 (12m)", 다른 곳에 있으면 "해파리 (🚀 우주)". 내 메시지·거리 없음은 이름만 */
+export function chatLogName(name: string, dist: number | undefined, where?: ChatWhere): string {
+  if (where) return `${name} (${where === 'space' ? '🚀 우주' : '🌊 바다'})`;
   if (dist === undefined) return name;
   return `${name} (${Math.round(dist)}m)`;
+}
+
+export type ChatWhere = 'space' | 'ocean';
+
+/**
+ * 보낸 사람이 나와 다른 곳에 있으면 그곳('space'|'ocean'), 같은 곳이면 null(거리로 판정).
+ * peerInSpace/peerInOcean: 그 사람의 우주/바다 스냅샷이 있는가
+ */
+export function chatWhere(myRealm: 'ocean' | 'space', peerInSpace: boolean, peerInOcean: boolean): ChatWhere | null {
+  if (myRealm === 'ocean' && peerInSpace && !peerInOcean) return 'space';
+  if (myRealm === 'space' && peerInOcean && !peerInSpace) return 'ocean';
+  return null;
 }
 
 export interface Bubble {
