@@ -6,6 +6,7 @@
  */
 import { net } from '@/src/net/NetClient';
 import { spaceFlight, useRealm } from './flightState';
+import { closeRabbitPhoto } from './moonRabbits/actions';
 import { resolveLandingSpot } from '@/src/game/spawn';
 import { engine, teleportOrigin } from '@/src/game/engine';
 import { cameraState, requestCameraSnap } from '@/src/game/player/CameraRig';
@@ -106,6 +107,26 @@ export async function returnToEarth(): Promise<void> {
   await sleep(120);
   useRealm.setState({ fading: false });
   f.busy = false;
+}
+
+/**
+ * 메인 메뉴로 돌아가기(actions.returnToMenu) 등으로 플레이 화면을 벗어나면 우주 상태를 즉시 정리한다.
+ * 시작 화면은 바다 장면 위에서 돌기 때문에 realm을 ocean으로 되돌리고, 사진·카메라도 원래대로.
+ */
+if (typeof window !== 'undefined') {
+  useGame.subscribe(
+    (g) => g.screen,
+    (screen) => {
+      if (screen === 'playing' || useRealm.getState().realm !== 'space') return;
+      closeRabbitPhoto();
+      input.yaw = saved.yaw;
+      input.pitch = saved.pitch;
+      input.camDist = input.camDistTarget = saved.dist;
+      spaceFlight.busy = false;
+      useRealm.setState({ realm: 'ocean', fading: false });
+      net.setRealm('ocean');
+    },
+  );
 }
 
 /** 바다에서는 발사, 우주에서는 복귀(R 키/버튼 공용) */

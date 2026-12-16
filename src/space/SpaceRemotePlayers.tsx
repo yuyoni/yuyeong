@@ -10,7 +10,7 @@ import { NET } from '@/src/lib/constants';
 import { damp, dampAngle } from '@/src/lib/math';
 import { ORDER, registerSystem } from '@/src/game/systems';
 import { createSwimmer } from '@/src/game/player/Swimmer';
-import { appearanceFromSeed } from '@/src/game/player/appearance';
+import { appearanceFromAp } from '@/src/game/player/appearance';
 import { SwimAnimator, type EmoteKind } from '@/src/game/player/swimAnimation';
 import { Stroke } from '@/src/game/player/PlayerController';
 import { pitchAdd } from '@/src/game/player/posture';
@@ -73,7 +73,7 @@ export function SpaceRemotePlayers() {
 function SpaceRemoteAvatar({ id }: { id: string }) {
   const peer = net.store.peers.get(id);
   const [look, setLook] = useState(() => ({ ap: peer?.ap ?? 0, color: peer?.color ?? '#5FD4D6', name: peer?.name ?? '…' }));
-  const rig = useMemo(() => createSwimmer(appearanceFromSeed(look.ap), look.color), [look.ap]); // eslint-disable-line react-hooks/exhaustive-deps
+  const rig = useMemo(() => createSwimmer(appearanceFromAp(look.ap), look.color), [look.ap]); // eslint-disable-line react-hooks/exhaustive-deps
   const anim = useMemo(() => new SwimAnimator(Stroke.Float), []);
   const tagGroup = useRef<Group>(null);
   const tagEl = useRef<HTMLDivElement>(null);

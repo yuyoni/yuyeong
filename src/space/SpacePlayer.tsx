@@ -3,7 +3,7 @@
 import { useEffect, useMemo } from 'react';
 import { controls, input } from '@/src/input/state';
 import { dampAngle, damp } from '@/src/lib/math';
-import { appearanceFromSeed } from '@/src/game/player/appearance';
+import { lookToAppearance, packLook } from '@/src/game/player/appearance';
 import { Stroke } from '@/src/game/player/PlayerController';
 import { onLocalEmote, triggerEmote, playerFx } from '@/src/game/player/playerState';
 import { EmoteFx } from '@/src/game/fx/EmoteFx';
@@ -39,7 +39,9 @@ const Y_AXIS = new Vector3(0, 1, 0);
 
 export function SpacePlayer() {
   const profile = useGame((s) => s.profile);
-  const rig = useMemo(() => createSwimmer(appearanceFromSeed(profile.ap), profile.color), [profile.ap]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 바다(Player.tsx)와 같이 명시적 외형(profile.look) 사용
+  const lookKey = packLook(profile.look);
+  const rig = useMemo(() => createSwimmer(lookToAppearance(profile.look), profile.color), [lookKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const anim = useMemo(() => new SwimAnimator(Stroke.Float), []);
   useEffect(() => rig.setColor(profile.color), [rig, profile.color]);
   // rig.dispose()(= removeFromParent)를 effect cleanup에서 부르지 않는다: StrictMode의 가짜 언마운트 때
