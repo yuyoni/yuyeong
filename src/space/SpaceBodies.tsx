@@ -1,5 +1,5 @@
 'use client';
-/** 천체: 지구(+구름, 대기 글로), 달, 태양 빛. 지구는 고정이고 낮/밤 경계는 발사 지점의 태양 시각에서 온다. */
+/** 천체: 지구(+구름, 대기 글로), 달, 화성, 태양 빛. 지구는 고정이고 낮/밤 경계는 발사 지점의 태양 시각에서 온다. */
 import { useEffect, useMemo, useRef } from 'react';
 import {
   AdditiveBlending,
@@ -23,7 +23,7 @@ import { engine } from '@/src/game/engine';
 import { SPACE } from './spaceMath';
 import { spaceFlight } from './flightState';
 import { rabbitMaskCanvas } from './moonRabbits/rabbitArt';
-import { atmoFrag, atmoVert, cloudFrag, earthFrag, earthVert, moonFrag, moonVert } from './shaders';
+import { atmoFrag, atmoVert, cloudFrag, earthFrag, earthVert, marsFrag, marsVert, moonFrag, moonVert } from './shaders';
 
 /** 모든 천체 셰이더가 공유하는 uniform */
 const sunU = { value: new Vector3(0, 0, 1) };
@@ -152,6 +152,43 @@ export function Moon() {
         earthDir.value.set(-c.x, -c.y, -c.z).normalize();
       }),
     [earthDir],
+  );
+  return <mesh ref={ref} geometry={geo} material={mat} frustumCulled={false} />;
+}
+
+/** 화성(일론 머스크 기지). 셰이더만으로 그린다(텍스처 파일 없음) */
+export function Mars() {
+  const ref = useRef<Mesh>(null);
+  const geo = useMemo(() => new SphereGeometry(SPACE.marsR, 96, 64), []);
+  const u = useMemo(() => ({ earth: { value: new Vector3() }, cam: { value: new Vector3() }, center: { value: new Vector3() } }), []);
+  const mat = useMemo(
+    () =>
+      new ShaderMaterial({
+        uniforms: { uSunDir: sunU, uEarthDir: u.earth, uCamPos: u.cam, uCenter: u.center, uRadius: { value: SPACE.marsR } },
+        vertexShader: marsVert,
+        fragmentShader: marsFrag,
+      }),
+    [u],
+  );
+  useEffect(
+    () => () => {
+      geo.dispose();
+      mat.dispose();
+    },
+    [geo, mat],
+  );
+  useEffect(
+    () =>
+      registerSystem(ORDER.camera + 0.4, (_dt, state) => {
+        const m = ref.current;
+        if (!m) return;
+        const c = spaceFlight.ctrl.mars;
+        m.position.set(c.x, c.y, c.z);
+        u.earth.value.set(-c.x, -c.y, -c.z).normalize();
+        u.center.value.set(c.x, c.y, c.z);
+        state.camera.getWorldPosition(u.cam.value);
+      }),
+    [u],
   );
   return <mesh ref={ref} geometry={geo} material={mat} frustumCulled={false} />;
 }

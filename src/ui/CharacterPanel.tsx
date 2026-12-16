@@ -20,6 +20,7 @@ import {
   type Look,
 } from '@/src/game/player/appearance';
 import { IconButton, Toggle, useFocusTrap } from './components/controls';
+import { TESLA_CAP_SCORE, useRewards } from '@/src/store/rewards';
 
 const CharacterPreview = dynamic(() => import('./CharacterPreview').then((m) => m.CharacterPreview), { ssr: false });
 
@@ -149,6 +150,7 @@ export function CharacterPanel() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [open, togglePanel]);
+  const teslaCap = useRewards((r) => r.teslaCap);
 
   if (!open) return null;
   const close = () => togglePanel('character', false);
@@ -274,6 +276,16 @@ export function CharacterPanel() {
               <div className="space-y-4">
                 <Toggle label="물안경" hint="이마 위에 올려 둔 물안경" checked={l.goggles} onChange={(v) => set({ goggles: v })} />
                 <Toggle label="수영모" hint="수영복 색과 같은 색. 머리카락을 가려요" checked={l.cap} onChange={(v) => set({ cap: v })} />
+                {teslaCap ? (
+                  <Toggle
+                    label="테슬라 로고"
+                    hint="화성 테슬라 레이스 1000점 보상. 수영모 앞에 붙어요"
+                    checked={l.cap && l.capLogo === 1}
+                    onChange={(v) => set(v ? { cap: true, capLogo: 1 } : { capLogo: 0 })}
+                  />
+                ) : (
+                  <p className="text-caption text-mist">🔒 테슬라 로고 수모: 화성의 일론 머스크에게 말 걸고 테슬라 레이스 {TESLA_CAP_SCORE.toLocaleString('ko-KR')}점 넘기기</p>
+                )}
               </div>
             )}
           </div>

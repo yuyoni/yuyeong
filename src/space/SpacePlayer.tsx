@@ -3,7 +3,7 @@
 import { useEffect, useMemo } from 'react';
 import { controls, input } from '@/src/input/state';
 import { dampAngle, damp } from '@/src/lib/math';
-import { lookToAppearance, packLook } from '@/src/game/player/appearance';
+import { lookKey as lookKeyOf, lookToAppearance } from '@/src/game/player/appearance';
 import { Stroke } from '@/src/game/player/PlayerController';
 import { onLocalEmote, triggerEmote, playerFx } from '@/src/game/player/playerState';
 import { EmoteFx } from '@/src/game/fx/EmoteFx';
@@ -22,6 +22,7 @@ import { walkPose } from './walkPose';
 import { spaceSfx } from './audio/spaceSfx';
 import { LAYOUT, photoActive, photoT, rabbitRt, spotToWorld, usePhoto } from './moonRabbits/rabbitState';
 import { applyPhotoPose } from './moonRabbits/photoPoses';
+import { raceActive } from './mars/elonState';
 import { engine } from '@/src/game/engine';
 import { Matrix4, Quaternion, Vector3 } from 'three';
 
@@ -40,7 +41,7 @@ const Y_AXIS = new Vector3(0, 1, 0);
 export function SpacePlayer() {
   const profile = useGame((s) => s.profile);
   // 바다(Player.tsx)와 같이 명시적 외형(profile.look) 사용
-  const lookKey = packLook(profile.look);
+  const lookKey = lookKeyOf(profile.look);
   const rig = useMemo(() => createSwimmer(lookToAppearance(profile.look), profile.color), [lookKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const anim = useMemo(() => new SwimAnimator(Stroke.Float), []);
   useEffect(() => rig.setColor(profile.color), [rig, profile.color]);
@@ -55,6 +56,7 @@ export function SpacePlayer() {
     let wasPhoto = false;
     let wasWalk = false;
     let moonSeen = false;
+    let marsSeen = false;
     const offs = [
       registerSystem(ORDER.player, (dt) => {
         // 달토끼와 사진: 조작을 멈추고 토끼 사이 자리로 부드럽게 이동
@@ -68,13 +70,27 @@ export function SpacePlayer() {
           ctrl.speed = 0;
           return;
         }
+        // 테슬라 레이스 중엔 그 자리에 멈춰 있는다(키 입력은 레이스 화면이 쓴다)
+        if (raceActive()) {
+          ctrl.vel.x = ctrl.vel.y = ctrl.vel.z = 0;
+          ctrl.speed = 0;
+          ctrl.cruising = ctrl.sprinting = false;
+          return;
+        }
         ctrl.update(dt, controls);
         for (const e of ctrl.events) {
           const toast = useGame.getState().pushToast;
           if (e === 'cruiseOn') toast({ title: '🚀 돌진!', sub: 'Q나 S로 멈춰요', key: 'space-cruise', ttl: 2200 });
           else if (e === 'cruiseMoon') toast({ title: '🌙 달이 가까워서 돌진을 멈췄어요', key: 'space-cruise-moon', ttl: 2500 });
-          else if (e === 'land') toast({ title: '🌙 달에 내려왔어요!', sub: 'WASD 걷기 · Space 점프 · Space 꾹 누르면 다시 우주로', key: 'moon-land', ttl: 4500 });
-          else if (e === 'sprintOn') toast({ title: '🐇 달 위를 질주!', sub: 'Q나 S로 멈춰요', key: 'moon-sprint', ttl: 2000 });
+          else if (e === 'cruiseMars') toast({ title: '🔴 화성이 가까워서 돌진을 멈췄어요', key: 'space-cruise-mars', ttl: 2500 });
+          else if (e === 'land')
+            toast({
+              title: ctrl.ground === 'mars' ? '🔴 화성에 내려왔어요!' : '🌙 달에 내려왔어요!',
+              sub: 'WASD 걷기 · Space 점프 · Space 꾹 누르면 다시 우주로',
+              key: 'moon-land',
+              ttl: 4500,
+            });
+          else if (e === 'sprintOn') toast({ title: ctrl.ground === 'mars' ? '🏃 화성 위를 질주!' : '🐇 달 위를 질주!', sub: 'Q나 S로 멈춰요', key: 'moon-sprint', ttl: 2000 });
           else if (e === 'liftoff') toast({ title: '🌌 다시 우주 유영!', key: 'moon-liftoff', ttl: 2000 });
           spaceSfx.emit(e);
         }
@@ -92,7 +108,7 @@ export function SpacePlayer() {
       registerSystem(ORDER.fx, (dt) => {
         const v = ctrl.vel;
         const photo = photoActive();
-        const walking = ctrl.onMoon && !photo;
+        const walking = ctrl.walking && !photo;
         const moving = ctrl.speed > 1.2;
         // 사진 땐 똑바로 선 자세(입영)
         // 돌진 중엔 바다의 물살 타기 자세(슈퍼맨)
@@ -150,13 +166,14 @@ export function SpacePlayer() {
         dirToGeo(ctrl.pos.x, ctrl.pos.y, ctrl.pos.z, subGeo);
         const m = ctrl.moon;
         const moonAlt = Math.hypot(ctrl.pos.x - m.x, ctrl.pos.y - m.y, ctrl.pos.z - m.z) - SPACE.moonR;
+        const marsAlt = ctrl.gap('mars');
         useSpaceHud.setState({
           altKm: Math.max(0, Math.round(unitsToKm(altitudeOf(ctrl.pos)))),
           speedKps: Math.round(unitsToKm(ctrl.speed)),
           lat: subGeo.lat,
           lon: subGeo.lon,
           nearEarth: ctrl.altitude < SPACE.reenterAlt * 4,
-          onMoon: ctrl.onMoon,
+          walkOn: ctrl.walking ? ctrl.ground : null,
           cruising: ctrl.cruising,
           sprinting: ctrl.sprinting,
         });
@@ -164,6 +181,10 @@ export function SpacePlayer() {
           moonSeen = true;
           useGame.getState().pushToast({ title: '🌙 달에 가까워졌어요', key: 'moon', ttl: 3500 });
         } else if (moonAlt > 600) moonSeen = false;
+        if (marsAlt < 260 && !marsSeen) {
+          marsSeen = true;
+          useGame.getState().pushToast({ title: '🔴 화성에 가까워졌어요', sub: '지구 쪽 면에 일론 머스크가 있어요', key: 'mars', ttl: 3500 });
+        } else if (marsAlt > 700) marsSeen = false;
       }),
     ];
     return () => offs.forEach((f) => f());

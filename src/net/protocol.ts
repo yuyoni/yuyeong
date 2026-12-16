@@ -3,7 +3,7 @@
  * `id`는 탭마다 새로 만드는 네트워크 sessionId(프로필 id 아님).
  */
 import { CAP_COLORS, CHAT, LAT_LIMIT } from '@/src/lib/constants';
-import { parseSeed } from '@/src/game/player/appearance';
+import { isCapLogo, parseSeed } from '@/src/game/player/appearance';
 import type { EmoteKind } from '@/src/game/player/swimAnimation';
 
 /** 2: hello의 ap가 비트 패킹된 명시적 외형(상위 4비트 0xA). 태그가 없으면 예전 시드 */
@@ -18,6 +18,8 @@ export interface HelloMsg {
   c: string;
   ap: number;
   v: number;
+  /** 수영모 로고(CAP_LOGOS 인덱스, 없으면 0). 옛 클라이언트는 이 필드를 무시한다 */
+  cl?: number;
 }
 /** hello 요청: to(sessionId)에게 hello를 다시 보내 달라 */
 export interface HelloReqMsg {
@@ -128,7 +130,7 @@ export function parseMsg(raw: unknown): ParseResult {
       if (typeof v.n !== 'string') return fail('shape');
       const n = cleanText(v.n);
       if (n.length < 2 || n.length > 12) return fail('text');
-      return { ok: true, msg: { t: 'h', id, n, c: paletteColor(v.c), ap: parseSeed(v.ap) ?? -1, v: int(v.v, 0, 1000) ? v.v : 0 } };
+      return { ok: true, msg: { t: 'h', id, n, c: paletteColor(v.c), ap: parseSeed(v.ap) ?? -1, v: int(v.v, 0, 1000) ? v.v : 0, cl: isCapLogo(v.cl) ? v.cl : 0 } };
     }
     case 'r':
       if (!isSessionId(v.to)) return fail('id');
