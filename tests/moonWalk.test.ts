@@ -31,7 +31,7 @@ const run = (c: SpaceController, sec: number, ctl: SpaceControls) => {
 describe('달 걷기', () => {
   it('표면 가까이 오면 내려앉아 걷기 모드, 서 있는 높이 유지', () => {
     const c = onMoon();
-    expect(c.onMoon).toBe(true);
+    expect(c.walking).toBe(true);
     run(c, 1, idle);
     expect(gap(c)).toBeCloseTo(SPACE.walk.stand, 3);
   });
@@ -83,7 +83,7 @@ describe('달 걷기', () => {
     }
     expect(peak).toBeGreaterThan(1.8);
     expect(peak).toBeLessThan(SPACE.walk.liftoffH);
-    expect(c.onMoon).toBe(true);
+    expect(c.walking).toBe(true);
     expect(c.hop).toBe(0);
     expect(ev).toContain('touchdown');
   });
@@ -94,10 +94,10 @@ describe('달 걷기', () => {
     c.update(1 / 60, { ...idle, jump: true, up: 1 });
     const ev = run(c, 10, { ...idle, up: 1 });
     expect(ev).toContain('liftoff');
-    expect(c.onMoon).toBe(false);
+    expect(c.walking).toBe(false);
     // 다음 프레임에 곧바로 다시 내려앉지 않는다
     run(c, 0.5, idle);
-    expect(c.onMoon).toBe(false);
+    expect(c.walking).toBe(false);
     expect(gap(c)).toBeGreaterThan(SPACE.walk.landGap);
   });
 });

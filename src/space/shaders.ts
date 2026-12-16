@@ -186,6 +186,75 @@ void main() {
   gl_FragColor = vec4(col, 1.0);
 }`;
 
+/**
+ * 화성: 녹슨 붉은 사막(fbm), 어두운 고원 무늬, 크레이터, 극관(흰 얼음), 가장자리 먼지 대기.
+ * uEarthDir = 지구 쪽 면 중심 = 일론 머스크 기지. 그 둘레를 은은하게 밝혀 밤에도 보이게.
+ */
+export const marsFrag = /* glsl */ `
+uniform vec3 uSunDir;
+uniform vec3 uEarthDir;
+uniform vec3 uCamPos;
+uniform vec3 uCenter;
+uniform float uRadius;
+varying vec3 vN;
+varying vec3 vW;
+${noise3Glsl}
+vec3 mh33(vec3 p) {
+  p = fract(p * vec3(0.1031, 0.1030, 0.0973));
+  p += dot(p, p.yxz + 33.33);
+  return fract((p.xxy + p.yxx) * p.zyx);
+}
+float mcrater(vec3 p) {
+  vec3 i = floor(p);
+  vec3 f = fract(p);
+  float d = 9.0;
+  for (int z = -1; z <= 1; z++)
+  for (int y = -1; y <= 1; y++)
+  for (int x = -1; x <= 1; x++) {
+    vec3 g = vec3(float(x), float(y), float(z));
+    d = min(d, length(g + mh33(i + g) - f));
+  }
+  return d;
+}
+void main() {
+  vec3 n = normalize(vN);
+  float big = fbm3d(n * 2.6 + 3.0);
+  float dark = smoothstep(0.48, 0.62, big);
+  float fine = fbm3d(n * 18.0 + 1.0);
+  // 선형 색 공간 값(출력 때 sRGB로 밝아진다): 녹슨 붉은 모래 / 어두운 현무암
+  vec3 sand = mix(vec3(0.42, 0.10, 0.035), vec3(0.58, 0.19, 0.07), fine);
+  vec3 rock = vec3(0.13, 0.035, 0.015);
+  vec3 col = mix(sand, rock, dark * 0.8);
+  float c = mcrater(n * 9.0);
+  col *= 0.8 + 0.2 * smoothstep(0.0, 0.33, c);
+  col += vec3(0.08, 0.04, 0.02) * smoothstep(0.30, 0.37, c) * (1.0 - smoothstep(0.37, 0.48, c));
+  // 극관(북·남): 경계를 노이즈로 흔든다
+  float pole = smoothstep(0.86, 0.92, abs(n.y) + (fbm3d(n * 6.0) - 0.5) * 0.08);
+  col = mix(col, vec3(0.82, 0.8, 0.78), pole);
+  float ndl = max(dot(n, uSunDir), 0.0);
+  float face = max(dot(n, normalize(uEarthDir)), 0.0);
+  // 동화풍: 그늘도 완전히 검지 않게, 지구 쪽 면은 조금 더 밝게
+  vec3 lit = col * (ndl * 1.05 + 0.1 + 0.1 * face);
+  // 기지 둘레 불빛
+  float base = smoothstep(0.9965, 0.99995, dot(n, normalize(uEarthDir)));
+  lit += vec3(1.0, 0.75, 0.5) * col * base * 0.6;
+  // 가장자리 먼지 대기(카메라 시선이 비스듬할수록 주황 안개)
+  vec3 v = normalize(uCamPos - vW);
+  float rim = pow(1.0 - max(dot(n, v), 0.0), 3.0);
+  // 표면 가까이(걸을 때)는 시선이 늘 비스듬해서 안개를 끈다
+  float far = smoothstep(1.3, 2.5, length(uCamPos - uCenter) / uRadius);
+  lit += vec3(0.6, 0.22, 0.08) * rim * far * (0.15 + 0.5 * ndl);
+  gl_FragColor = vec4(lit, 1.0);
+}`;
+export const marsVert = /* glsl */ `
+varying vec3 vN;
+varying vec3 vW;
+void main() {
+  vN = normalize(position);
+  vec4 w = modelMatrix * vec4(position, 1.0);
+  vW = w.xyz;
+  gl_Position = projectionMatrix * viewMatrix * w;
+}`;
 /** 배경: 은하수 띠 + 성운 */
 export const skyVert = /* glsl */ `
 varying vec3 vDir;

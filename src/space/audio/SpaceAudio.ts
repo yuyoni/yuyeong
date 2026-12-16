@@ -259,7 +259,13 @@ export class SpaceAudio {
         break;
       case 'cruiseOff':
       case 'cruiseMoon':
+      case 'cruiseMars':
         this.noise(0.6, 0.18, 'lowpass', 2400, 200);
+        break;
+      case 'crash':
+        // 쾅(레이스에서 바위에 부딪힘)
+        this.noise(0.5, 0.5, 'lowpass', 1800, 120);
+        this.tone('square', 180, 55, 0.35, 0.1);
         break;
       case 'sprintOn':
         this.tone('sine', 400, 900, 0.18, 0.16);

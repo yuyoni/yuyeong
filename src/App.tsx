@@ -38,7 +38,7 @@ import { loadLastPosition, saveLastPosition } from '@/src/game/lastPosition';
 import { usePanelControl } from '@/src/ui/panelControl';
 import { usePassport } from '@/src/store/passport';
 import type { Geo } from '@/src/world/geo';
-import { packLook } from '@/src/game/player/appearance';
+import { lookKey } from '@/src/game/player/appearance';
 import { CharacterPanel } from '@/src/ui/CharacterPanel';
 import { resolveRandomSpawn, spawnToastTitle } from '@/src/game/spawn';
 import type { SpawnOption } from '@/src/store/game';
@@ -175,7 +175,7 @@ function Game() {
             <h1 className="anim-rise text-display font-extrabold tracking-[0.3em] text-foam">유영</h1>
             <p className="mb-4 text-body text-mist">지구의 바다를, 헤엄쳐서.</p>
             <div className="mb-4 flex flex-col items-center">
-              <AvatarPreview seed={packLook(profile.look)} color={profile.color} />
+              <AvatarPreview seed={lookKey(profile.look)} color={profile.color} />
               <button
                 type="button"
                 onClick={() => useGame.getState().togglePanel('character', true)}

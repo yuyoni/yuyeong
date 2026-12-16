@@ -20,6 +20,9 @@ export const SPACE = {
   /** 달: 중심 거리/반지름(u). 지구에서 크게 보이도록 가깝게(표면 사이 약 3,400km) */
   moonDist: 1800,
   moonR: 260,
+  /** 화성: 중심 거리/반지름(u). 달보다 멀지만 Q 돌진으로 6초쯤(표면 사이 약 14,500km) */
+  marsDist: 3600,
+  marsR: 300,
   /** 별자리 조각을 둘 수 있는 가장 먼 거리(u) */
   maxFragDist: 4200,
   /** 이동 속도(u/s). cruise: Q 돌진 */
@@ -115,6 +118,20 @@ export const MOON_GEO: Geo = { lat: 18, lon: 135 };
 export function moonCenter(out: Vec3): Vec3 {
   return positionAbove(MOON_GEO, SPACE.moonDist - SPACE.earthR, out);
 }
+
+/**
+ * 화성 중심(지구 고정 좌표). 달 반대쪽 하늘(남위 12°, 서경 60° 상공: 남아메리카 위)에 고정해
+ * 달과 겹쳐 보이지 않고, 모두 같은 자리에서 일론 머스크를 만난다.
+ */
+export const MARS_GEO: Geo = { lat: -12, lon: -60 };
+
+export function marsCenter(out: Vec3): Vec3 {
+  return positionAbove(MARS_GEO, SPACE.marsDist - SPACE.earthR, out);
+}
+
+/** 걸을 수 있는 천체 */
+export type Ground = 'moon' | 'mars';
+export const groundRadius = (g: Ground): number => (g === 'mars' ? SPACE.marsR : SPACE.moonR);
 
 /**
  * 구 표면 위 지역 좌표계(오른쪽 R, 위 n, 뒤 B = R × n). 카메라 yaw/pitch를 이 기준으로 해석하면

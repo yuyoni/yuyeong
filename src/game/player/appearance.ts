@@ -63,6 +63,8 @@ export interface Appearance {
   goggles: boolean;
   /** 수영모(25%, 머리카락을 가림) */
   swimCap: boolean;
+  /** 수영모 앞 로고(보상으로 얻는 것. 수영모를 쓸 때만 보인다) */
+  capLogo?: CapLogo | null;
   face: Face;
 }
 
@@ -143,6 +145,9 @@ export const HAIR_PALETTE = ['#1B1714', '#3B2418', '#7A5232', '#E2C07A', '#8E3B2
 export const HEIGHT_STEPS = 8;
 export const heightFromStep = (i: number): number => 0.92 + (0.16 * i) / (HEIGHT_STEPS - 1);
 
+/** 수영모 로고: 0 = 없음, 1 = 테슬라(화성 테슬라 레이스 1000점 보상) */
+export const CAP_LOGOS = ['none', 'tesla'] as const;
+export type CapLogo = Exclude<(typeof CAP_LOGOS)[number], 'none'>;
 /** 명시적 외형 필드(인덱스는 위 목록 기준). 주 색(수영복·수영모)은 프로필 color */
 export interface Look {
   body: number;
@@ -158,6 +163,11 @@ export interface Look {
   blush: boolean;
   goggles: boolean;
   cap: boolean;
+  /**
+   * 수영모 로고(CAP_LOGOS 인덱스). `ap` 28비트가 꽉 차서 패킹에 넣지 않고 Hello의 `cl`로 따로 보낸다.
+   * 없던 예전 저장값은 0.
+   */
+  capLogo?: number;
 }
 
 export const LOOK_RANGES = {
@@ -196,7 +206,7 @@ export const DEFAULT_LOOK: Look = {
  * 태그가 없으면 예전 시드로 본다(lookFromSeed).
  */
 export const LOOK_TAG = 0xa;
-export const LOOK_BITS: readonly [keyof Look, number][] = [
+export const LOOK_BITS: readonly [Exclude<keyof Look, 'capLogo'>, number][] = [
   ['body', 2],
   ['height', 3],
   ['skin', 3],
@@ -212,6 +222,13 @@ export const LOOK_BITS: readonly [keyof Look, number][] = [
   ['cap', 1],
 ];
 
+export const isCapLogo = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v < CAP_LOGOS.length;
+/** 2^32: 패킹 외형(uint32) 위에 로고 번호를 얹어 하나의 숫자 키로 만든다(안전 정수 범위 안) */
+const AP_SPAN = 0x100000000;
+/** 외형 전체 키(로고 포함). 아바타를 다시 만들지 판단하는 데 쓴다 */
+export const lookKey = (l: Look): number => packLook(l) + (l.capLogo ?? 0) * AP_SPAN;
+/** 원격 피어의 `ap` + `cl` → 하나의 키(appearanceFromAp가 다시 나눈다) */
+export const apWithLogo = (ap: number, cl: number): number => (ap >>> 0) + (isCapLogo(cl) ? cl : 0) * AP_SPAN;
 export function isPackedLook(ap: number): boolean {
   return ap >>> 28 === LOOK_TAG;
 }
@@ -251,6 +268,7 @@ export function sanitizeLook(raw: unknown): Look | null {
     if (typeof v === 'number' && Number.isInteger(v) && v >= 0 && v < LOOK_RANGES[k]) out[k] = v;
   }
   for (const k of ['blush', 'goggles', 'cap'] as const) if (typeof r[k] === 'boolean') out[k] = r[k];
+  out.capLogo = isCapLogo(r.capLogo) ? r.capLogo : 0;
   return out;
 }
 
@@ -291,13 +309,17 @@ export function lookToAppearance(l: Look): Appearance {
     suitAccent: ACCENT_COLORS[l.accent],
     goggles: l.goggles,
     swimCap: l.cap,
+    capLogo: l.capLogo ? (CAP_LOGOS[l.capLogo] as CapLogo) : null,
     face: { eyes: EYES[l.eyes], mouth: MOUTHS[l.mouth], brows: BROWS[l.brows], blush: l.blush },
   };
 }
 
 /** 네트워크 `ap` → 외형(패킹이면 해제, 아니면 예전 시드) */
-export function appearanceFromAp(ap: number): Appearance {
-  return lookToAppearance(isPackedLook(ap) ? unpackLook(ap) : lookFromSeed(ap));
+export function appearanceFromAp(key: number): Appearance {
+  const ap = key % AP_SPAN >>> 0;
+  const cl = Math.floor(key / AP_SPAN);
+  const look = isPackedLook(ap) ? unpackLook(ap) : lookFromSeed(ap);
+  look.capLogo = isCapLogo(cl) ? cl : 0;
+  return lookToAppearance(look);
 }
-
-export const lookEquals = (a: Look, b: Look): boolean => packLook(a) === packLook(b);
+export const lookEquals = (a: Look, b: Look): boolean => lookKey(a) === lookKey(b);

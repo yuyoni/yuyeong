@@ -7,6 +7,7 @@
  *  - 6초 무응답이거나 leave면 제거.
  */
 import { hashString } from '@/src/lib/math';
+import { apWithLogo } from '@/src/game/player/appearance';
 import { DEFAULT_PEER_COLOR, DEFAULT_PEER_NAME, type NetMsg } from './protocol';
 import { SnapshotBuffer } from './interpolation';
 import { SpaceSnapshotBuffer } from './spaceInterp';
@@ -25,6 +26,7 @@ export interface RemotePeer {
   id: string;
   name: string;
   color: string;
+  /** 외형 키(appearance.apWithLogo: 패킹 외형 + 수영모 로고). appearanceFromAp로 푼다 */
   ap: number;
   hasHello: boolean;
   snaps: SnapshotBuffer;
@@ -123,7 +125,8 @@ export class PeerStore {
       case 'h':
         p.name = msg.n;
         p.color = msg.c;
-        if (msg.ap >= 0) p.ap = msg.ap;
+        // 외형 키 = 패킹 외형 + 수영모 로고(appearance.apWithLogo). 아바타는 이 키가 바뀌면 다시 만든다
+        if (msg.ap >= 0) p.ap = apWithLogo(msg.ap, msg.cl ?? 0);
         p.hasHello = true;
         out.push({ kind: 'hello', peer: p });
         return out;

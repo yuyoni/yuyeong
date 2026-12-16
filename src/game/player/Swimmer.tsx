@@ -35,7 +35,8 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { noiseGlsl, voronoiGlsl } from '@/src/game/shaders/common';
 import { shared } from '@/src/game/shaders/uniforms';
 import { P, type Pose } from './swimAnimation';
-import { mulberry32, type Appearance, type BodyType, type HairStyle, type SuitType } from './appearance';
+import { mulberry32, type Appearance, type BodyType, type CapLogo, type HairStyle, type SuitType } from './appearance';
+import { capLogoTexture, logoPatchGeometry } from './capLogo';
 import { FACE_LAYOUT, faceMaterial, type Expression } from './faceTexture';
 import { HairSpring } from './hairSpring';
 import { POSTURE } from './posture';
@@ -435,6 +436,13 @@ const toneMat = (skin: string, suit: string, accent: string, t: Tone) =>
 const skinMat = (tone: string) => cached(`skin|${tone}`, () => patch(new MeshStandardMaterial({ color: tone, roughness: 0.6 }), null, null, null, null));
 const hairMat = (c: string) => cached(`hair|${c}`, () => patch(new MeshStandardMaterial({ color: c, roughness: 0.45 }), null, null, null, null));
 const capMat = (c: string) => cached(`cap|${c}`, () => patch(new MeshStandardMaterial({ color: c, roughness: 0.25 }), null, null, null, null));
+/** 수영모 로고: 알파 테스트로 투명 처리(정렬 문제 없음), 수영모보다 살짝 바깥 구면 */
+const logoMat = (kind: CapLogo) =>
+  cached(`logo|${kind}`, () => {
+    const m = patch(new MeshStandardMaterial({ map: capLogoTexture(kind), alphaTest: 0.5, roughness: 0.3, polygonOffset: true, polygonOffsetFactor: -2 }), null, null, null, null);
+    return m;
+  });
+let logoGeo: BufferGeometry | null = null;
 const goggleMat = patch(new MeshStandardMaterial({ color: '#25364A', roughness: 0.25, metalness: 0.3 }), null, null, null, null);
 const headPatch = (m: MeshStandardMaterial) => patch(m, null, null, null, null);
 
@@ -514,6 +522,10 @@ export function createSwimmer(ap: Appearance, color: string): SwimmerRig {
   if (ap.swimCap) {
     capMesh = part(sharedGeo.cap, capMat(color));
     headCenter.add(capMesh);
+    if (ap.capLogo) {
+      logoGeo ??= logoPatchGeometry(BODY.headR * 1.05 * 1.012);
+      headCenter.add(part(logoGeo, logoMat(ap.capLogo)));
+    }
   } else {
     const hm = hairMat(ap.hairColor);
     headCenter.add(part(hairGeo(ap.hairStyle), hm));

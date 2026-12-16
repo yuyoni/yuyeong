@@ -224,7 +224,7 @@ class NetClient {
     if (!force && now - this.lastHello < HELLO_MIN_GAP_MS) return;
     this.lastHello = now;
     const p = useGame.getState().profile;
-    this.send({ t: 'h', id: sessionId, n: p.name, c: p.color, ap: packLook(p.look), v: PROTOCOL_VERSION });
+    this.send({ t: 'h', id: sessionId, n: p.name, c: p.color, ap: packLook(p.look), v: PROTOCOL_VERSION, cl: p.look.capLogo ?? 0 });
   }
 
   private receive(raw: unknown, from: string): void {

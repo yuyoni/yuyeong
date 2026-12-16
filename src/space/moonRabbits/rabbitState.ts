@@ -36,14 +36,19 @@ export interface MoonSpot {
 }
 
 export function moonSpot(m: Vec3, out: MoonSpot): MoonSpot {
+  return bodySpot(m, SPACE.moonR, out);
+}
+
+/** 반지름 radius인 천체(중심 m)의 지구 쪽 면 중심 자리. 화성의 일론 머스크 자리도 같은 식 */
+export function bodySpot(m: Vec3, radius: number, out: MoonSpot): MoonSpot {
   const len = Math.hypot(m.x, m.y, m.z) || 1;
   const up = out.up;
   up.x = -m.x / len;
   up.y = -m.y / len;
   up.z = -m.z / len;
-  out.p.x = m.x + up.x * SPACE.moonR;
-  out.p.y = m.y + up.y * SPACE.moonR;
-  out.p.z = m.z + up.z * SPACE.moonR;
+  out.p.x = m.x + up.x * radius;
+  out.p.y = m.y + up.y * radius;
+  out.p.z = m.z + up.z * radius;
   // right = normalize(worldY × up) (지구 북쪽을 위로 둔 접평면), 극에서는 X 기준
   let rx = up.z;
   let ry = 0;
