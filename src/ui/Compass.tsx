@@ -2,7 +2,8 @@
 /**
  * 나침반(B-3, 02 문서 3.3.1).
  * - 다이얼: 카메라 방향 기준으로 회전(화면 위 = 카메라가 보는 쪽). N은 coral, 8방위 눈금.
- * - 바늘: 플레이어 몸 방향(진행 방향). 아래 캡션 "NE 42°".
+ * - 바늘: 플레이어 몸 방향(진행 방향). 캡션 "NE 42°"는 카메라 방위(방위 스트립 중앙과 같은 값).
+ * - 계산은 lib/compass.compassView 하나로(스트립과 공통).
  * - 클릭: 카메라가 0.6초에 걸쳐 북쪽을 바라본다.
  * 매 프레임 값은 rAF에서 DOM transform/text를 직접 갱신한다(React 리렌더 없음).
  * `fixed`면 세계 지도용 정적 나침반(북쪽 위 고정, 바늘 없음).
@@ -11,7 +12,7 @@ import { useEffect, useRef } from 'react';
 import { input } from '@/src/input/state';
 import { player } from '@/src/game/player/playerState';
 import { requestFaceNorth } from '@/src/game/player/CameraRig';
-import { bearingFromYaw, formatBearing } from '@/src/lib/compass';
+import { compassView, type CompassView } from '@/src/lib/compass';
 
 const CARDINAL = [
   { deg: 0, label: 'N' },
@@ -73,17 +74,18 @@ export function Compass({ size = 52, fixed = false }: { size?: number; fixed?: b
     let raf = 0;
     let lastText = 0;
     const texts = dial.current ? Array.from(dial.current.querySelectorAll('text')) : [];
+    const view: CompassView = { cam: 0, dialRot: 0, needleRot: 0, caption: '' };
     const draw = (t: number) => {
       raf = requestAnimationFrame(draw);
-      const cam = bearingFromYaw(input.yaw);
-      const head = bearingFromYaw(player.heading);
-      dial.current?.setAttribute('transform', `rotate(${(-cam).toFixed(2)} 50 50)`);
+      compassView(input.yaw, player.heading, view);
+      const cam = view.cam;
+      dial.current?.setAttribute('transform', `rotate(${view.dialRot.toFixed(2)} 50 50)`);
       // 글자는 항상 똑바로: 다이얼 회전을 상쇄
       for (const el of texts) el.setAttribute('transform', `rotate(${cam.toFixed(2)} ${el.getAttribute('x')} ${el.getAttribute('y')})`);
-      needle.current?.setAttribute('transform', `rotate(${(head - cam).toFixed(2)} 50 50)`);
+      needle.current?.setAttribute('transform', `rotate(${view.needleRot.toFixed(2)} 50 50)`);
       if (t - lastText > 100 && caption.current) {
         lastText = t;
-        const s = formatBearing(head);
+        const s = view.caption;
         if (caption.current.textContent !== s) caption.current.textContent = s;
       }
     };
