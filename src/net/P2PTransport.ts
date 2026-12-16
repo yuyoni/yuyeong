@@ -35,6 +35,7 @@ export class P2PTransport implements Transport {
   readonly mode = 'p2p' as const;
   private rooms_ = new Map<string, P2PRoom>();
   private publishRoom = '';
+  private alsoPublish: readonly string[] = [];
   private msgCbs = new Set<(raw: unknown, from: string) => void>();
   private leaveCbs = new Set<(from: string) => void>();
   private lib: TrysteroModule | null = null;
@@ -74,9 +75,10 @@ export class P2PTransport implements Transport {
     return c;
   }
 
-  setRooms(rooms: readonly string[], publishRoom: string): void {
+  setRooms(rooms: readonly string[], publishRoom: string, alsoPublish: readonly string[] = []): void {
     if (this.disposed) return;
     this.publishRoom = publishRoom;
+    this.alsoPublish = alsoPublish.filter((r) => r !== publishRoom && rooms.includes(r));
     for (const [name, r] of this.rooms_) {
       if (!rooms.includes(name)) {
         void r.room?.leave();
@@ -134,7 +136,7 @@ export class P2PTransport implements Transport {
     const names = [...this.rooms_.keys()];
     for (const r of this.rooms_.values()) void r.room?.leave();
     this.rooms_.clear();
-    this.setRooms(names, this.publishRoom);
+    this.setRooms(names, this.publishRoom, this.alsoPublish);
   }
 
   private peerTotal(): number {
@@ -152,8 +154,10 @@ export class P2PTransport implements Transport {
       if (r?.action) void r.action.send(data, { target: to.slice(i + 1) }).catch(() => {});
       return;
     }
-    const r = this.rooms_.get(this.publishRoom);
-    if (r?.action) void r.action.send(data).catch(() => {});
+    for (const name of [this.publishRoom, ...this.alsoPublish]) {
+      const r = this.rooms_.get(name);
+      if (r?.action) void r.action.send(data).catch(() => {});
+    }
   }
 
   onMessage(cb: (raw: unknown, from: string) => void): () => void {
@@ -186,7 +190,7 @@ export class P2PTransport implements Transport {
       room: r.name,
       state: r.joining ? 'joining' : r.room ? 'joined' : 'failed',
       peers: r.room ? Object.keys(r.room.getPeers()).length : 0,
-      publish: r.name === this.publishRoom,
+      publish: r.name === this.publishRoom || this.alsoPublish.includes(r.name),
     }));
   }
 

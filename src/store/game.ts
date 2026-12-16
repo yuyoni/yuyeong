@@ -41,6 +41,8 @@ export interface Panels {
   map: boolean;
   passport: boolean;
   settings: boolean;
+  /** 별자리 도감(B) */
+  starbook: boolean;
   /** 메인 메뉴로 돌아가기 확인 */
   home: boolean;
   /** 캐릭터 꾸미기(K) */
@@ -135,7 +137,7 @@ export const useGame = create<GameState>()(
       underwater: false,
       noFloor: false,
     },
-    panels: { map: false, passport: false, settings: false, home: false, character: false, chat: false },
+    panels: { map: false, passport: false, settings: false, home: false, character: false, starbook: false, chat: false },
     toasts: [],
     loadProgress: 0,
     setScreen: (screen) => set({ screen }),
@@ -150,11 +152,11 @@ export const useGame = create<GameState>()(
     togglePanel: (k, open) => {
       const cur = get().panels;
       const next = open ?? !cur[k];
-      // 모달 패널(map/settings/passport/home)은 동시에 하나만
-      const base = k === 'chat' ? cur : { ...cur, map: false, passport: false, settings: false, home: false, character: false };
+      // 모달 패널(map/settings/passport/home/character/starbook)은 동시에 하나만
+      const base = k === 'chat' ? cur : { ...cur, map: false, passport: false, settings: false, home: false, character: false, starbook: false };
       set({ panels: { ...base, [k]: next } });
     },
-    closePanels: () => set({ panels: { map: false, passport: false, settings: false, home: false, character: false, chat: false } }),
+    closePanels: () => set({ panels: { map: false, passport: false, settings: false, home: false, character: false, starbook: false, chat: false } }),
     pushToast: (t) => {
       const now = Date.now();
       if (t.key) {

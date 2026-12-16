@@ -19,7 +19,7 @@ describe('마지막 위치', () => {
 });
 
 describe('메인 메뉴 확인 모달', () => {
-  const p: Panels = { map: false, passport: false, settings: false, home: true, character: false, chat: false };
+  const p: Panels = { map: false, passport: false, settings: false, home: true, character: false, starbook: false, chat: false };
   it('열려 있으면 입력을 막고 Esc로 닫힌다', () => {
     expect(inputAllowed('playing', p)).toBe(false);
     expect(hotkeyAction('Escape', p)).toEqual({ kind: 'close' });

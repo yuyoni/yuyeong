@@ -5,6 +5,7 @@ import { Player } from './player/Player';
 import { OceanSurface } from './ocean/OceanSurface';
 import { OceanHorizon } from './ocean/OceanHorizon';
 import { SkyDome } from './sky/SkyDome';
+import { RabbitMoon } from './sky/RabbitMoon';
 import { UnderwaterFog } from './underwater/UnderwaterFog';
 import { GodRays } from './underwater/GodRays';
 import { Particles } from './underwater/Particles';
@@ -20,15 +21,19 @@ import { Seabed } from './terrain/Seabed';
 import { FarTerrain } from './terrain/FarTerrain';
 import { SeabedDecor } from './terrain/SeabedDecor';
 import { RemotePlayers } from './peers/RemotePlayers';
+import { SpaceFriendMarkers } from './peers/SpaceFriendMarkers';
 import { NetSync } from '@/src/net/NetSync';
+import { useRealm } from '@/src/space/flightState';
+import { SpaceScene } from '@/src/space/SpaceScene';
 
-/** 씬 루트 */
-export function World() {
+/** 바다 장면 */
+function OceanScene() {
   return (
     <>
       <color attach="background" args={['#8FC4DA']} />
       <fogExp2 attach="fog" args={['#8FC4DA', 0.00018]} />
       <SkyDome />
+      <RabbitMoon />
       <Seabed />
       <SeabedDecor />
       <FarTerrain />
@@ -36,7 +41,7 @@ export function World() {
       <OceanHorizon />
       <Player />
       <RemotePlayers />
-      <NetSync />
+      <SpaceFriendMarkers />
       <CameraRig />
       <UnderwaterFog />
       <GodRays />
@@ -49,6 +54,18 @@ export function World() {
       <RegionSystem />
       <QualityController />
       <Effects />
+    </>
+  );
+}
+
+/** 씬 루트: 바다 또는 우주(R 키/버튼으로 전환, src/space/realm.ts). 우주에서도 채팅·멀티플레이는 그대로 */
+export function World() {
+  const realm = useRealm((s) => s.realm);
+  return (
+    <>
+      {/* 네트워크는 바다/우주 전환에도 끊기지 않게 장면 밖에 둔다 */}
+      <NetSync />
+      {realm === 'space' ? <SpaceScene /> : <OceanScene />}
     </>
   );
 }

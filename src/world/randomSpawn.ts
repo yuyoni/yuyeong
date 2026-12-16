@@ -83,3 +83,29 @@ export function pickRandomSpawn(
     beachId: null,
   };
 }
+/** 주어진 지점에서 가장 가까운 후보(경도 wrap, 위도에 따른 경도 축소 반영). 후보가 없으면 null */
+export function nearestCandidate(
+  candidates: Uint32Array,
+  from: Geo,
+  w = RASTER.lowresWidth,
+  h = RASTER.lowresHeight,
+): Geo | null {
+  if (candidates.length === 0) return null;
+  const cosLat = Math.max(0.2, Math.cos((from.lat * Math.PI) / 180));
+  let best = -1;
+  let bestD = Infinity;
+  for (let k = 0; k < candidates.length; k++) {
+    const i = candidates[k];
+    const g = lowresPixelGeo(i % w, Math.floor(i / w), w, h);
+    let dLon = Math.abs(g.lon - from.lon);
+    if (dLon > 180) dLon = 360 - dLon;
+    const dx = dLon * cosLat;
+    const dy = g.lat - from.lat;
+    const d = dx * dx + dy * dy;
+    if (d < bestD) {
+      bestD = d;
+      best = i;
+    }
+  }
+  return lowresPixelGeo(best % w, Math.floor(best / w), w, h);
+}
