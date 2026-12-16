@@ -3,7 +3,7 @@
 import { spawnsNear } from '@/src/game/creatures/spawn';
 import { worldSpawnEnv } from '@/src/game/creatures/worldEnv';
 import dynamic from 'next/dynamic';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { input } from '@/src/input/state';
 import { debugState, isDebug } from '@/src/lib/debug';
 import { camPitchFromDeg, parseDebugView, type DebugView } from '@/src/lib/debugParams';
@@ -38,7 +38,7 @@ import { Starbook } from '@/src/ui/Starbook';
 import { HomeConfirm } from '@/src/ui/HomeConfirm';
 import { HeadingStrip } from '@/src/ui/HeadingStrip';
 import { loadLastPosition, saveLastPosition } from '@/src/game/lastPosition';
-import { usePanelControl } from '@/src/ui/panelControl';
+import { anyModalOpen, usePanelControl } from '@/src/ui/panelControl';
 import { usePassport } from '@/src/store/passport';
 import type { Geo } from '@/src/world/geo';
 import { lookKey } from '@/src/game/player/appearance';
@@ -50,8 +50,10 @@ import { FLOAT_OFFSET } from '@/src/game/player/PlayerController';
 import { SkyStatus } from '@/src/ui/SkyStatus';
 import { resetSkyRoute } from '@/src/game/sky/airRoute';
 import { spaceFlight, useRealm } from '@/src/space/flightState';
+import { launchToSpace, returnToEarth } from '@/src/space/realm';
+import { photoActive } from '@/src/space/moonRabbits/rabbitState';
+import { raceActive } from '@/src/space/mars/elonState';
 import { useStarbook } from '@/src/store/starbook';
-import { useRealmHotkey } from '@/src/space/useRealmHotkey';
 import { RealmFade } from '@/src/space/RealmFade';
 import { SpaceHud } from '@/src/space/SpaceHud';
 
@@ -123,7 +125,6 @@ function Game() {
   const [lastGeo, setLastGeo] = useState<Geo | null>(null);
   const headingStrip = useSettings((s) => s.headingStrip);
   usePanelControl();
-  useRealmHotkey();
   const realm = useRealm((s) => s.realm);
 
   // 시작 화면이 될 때마다 마지막 위치를 다시 읽는다(메인 메뉴로 돌아온 직후 포함)
@@ -188,15 +189,45 @@ function Game() {
     setFlightMode(mode);
     void diveNow(view, mode);
   };
-  const switchFlightMode = () => {
-    const next = flightMode === 'sky' ? 'sea' : 'sky';
-    setFlightMode(next);
-    player.skyMode = next === 'sky';
+  const setOceanFlightMode = useCallback((mode: 'sea' | 'sky') => {
+    setFlightMode(mode);
+    player.skyMode = mode === 'sky';
     player.airborne = player.skyMode;
     player.cruising = false;
     player.vel.x = player.vel.y = player.vel.z = 0;
-    player.pos.y = player.waveH + (player.skyMode ? 28 : FLOAT_OFFSET);
-  };
+    player.pos.y = player.waveH + (mode === 'sky' ? 28 : FLOAT_OFFSET);
+  }, []);
+
+  const cycleTravelMode = useCallback(() => {
+    if (spaceFlight.busy) return;
+    if (realm === 'space') {
+      setFlightMode('sea');
+      player.skyMode = false;
+      player.airborne = false;
+      void returnToEarth();
+      return;
+    }
+    if (flightMode === 'sea') {
+      setOceanFlightMode('sky');
+      return;
+    }
+    setOceanFlightMode('sea');
+    void launchToSpace();
+  }, [flightMode, realm, setOceanFlightMode]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.code !== 'KeyR' && event.key.toLowerCase() !== 'r') || event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target;
+      if (target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))) return;
+      const game = useGame.getState();
+      if (game.screen !== 'playing' || anyModalOpen(game.panels) || game.panels.chat || photoActive() || raceActive() || spaceFlight.busy) return;
+      event.preventDefault();
+      cycleTravelMode();
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [cycleTravelMode]);
 
   return (
     <>
@@ -247,13 +278,7 @@ function Game() {
                 ))}
               </select>
             </label>
-            <button
-              onClick={() => dive('sky')}
-              className="mb-3 h-[52px] rounded-xl border border-white/20 bg-white/10 px-8 font-bold text-foam backdrop-blur hover:bg-white/20 active:scale-[0.97]"
-            >
-              하늘에서 유영
-            </button>
-            <button
+<button
               onClick={() => dive('sea')}
               className="h-[52px] rounded-xl bg-lagoon px-10 font-bold text-abyss hover:bg-shallow active:scale-[0.97]"
             >
@@ -272,17 +297,8 @@ function Game() {
           <ChatBox />
         </div>
       )}
-      {screen === 'playing' && (
-        <button
-          type="button"
-          onClick={switchFlightMode}
-          className="glass pointer-events-auto fixed left-1/2 top-5 z-30 -translate-x-1/2 rounded-full px-4 py-2 text-caption font-semibold text-foam hover:bg-ocean/70"
-        >
-          {flightMode === 'sky' ? '☁ 하늘 유영 중 · 바다로 전환' : '🌊 바다 유영 중 · 하늘로 전환'}
-        </button>
-      )}
       {screen === 'playing' && touchUi && <MobileControls />}
-      {screen === 'playing' && <TopRightBar compact={touchUi} realm={realm} skyMode={flightMode === 'sky'} />}
+      {screen === 'playing' && <TopRightBar compact={touchUi} realm={realm} skyMode={flightMode === 'sky'} onCycleRealm={cycleTravelMode} />}
       {screen === 'playing' && realm === 'space' && <SpaceHud compact={touchUi} />}
       {screen === 'playing' && realm === 'ocean' && headingStrip && !touchUi && <HeadingStrip />}
       {screen === 'playing' && realm === 'ocean' && (
