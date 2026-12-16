@@ -1,5 +1,7 @@
 'use client';
 
+import { spawnsNear } from '@/src/game/creatures/spawn';
+import { worldSpawnEnv } from '@/src/game/creatures/worldEnv';
 import dynamic from 'next/dynamic';
 import { useEffect, useState } from 'react';
 import { input } from '@/src/input/state';
@@ -131,7 +133,9 @@ function Game() {
   useEffect(() => {
     if (debug || netDebug) {
       // 디버그 전용 콘솔 핸들(자동 검증용)
-      (window as unknown as Record<string, unknown>).__yy = { player, engine, input, useGame, useSettings, useQuality, usePassport, cameraState, underwaterState, audio, weatherState, remotePeers, shared, decorStats, bubbleApi, net };
+      (window as unknown as Record<string, unknown>).__yy = { player, engine, input, useGame, useSettings, useQuality, usePassport, cameraState, underwaterState, audio, weatherState, remotePeers, shared, decorStats, bubbleApi, net,
+        // 디버그: 지금 위치 주변 바다생물 스폰(Phase A)
+        creaturesNear: () => spawnsNear(player.geo.lat, player.geo.lon, Date.now(), worldSpawnEnv(engine.world)) };
     }
   }, [debug, netDebug]);
 
