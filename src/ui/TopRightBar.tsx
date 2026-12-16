@@ -1,6 +1,6 @@
 'use client';
-/** 우측 상단: 세계 미니맵 + 바로 아래 줄(주변 N명, 위치 공유/지도/여권/설정) */
-import { Map as MapIcon, MapPin, Settings, Stamp } from 'lucide-react';
+/** 우측 상단: 세계 미니맵 + 바로 아래 줄(메인으로, 주변 N명, 위치 공유/지도/여권/설정) */
+import { House, Map as MapIcon, MapPin, Settings, Stamp } from 'lucide-react';
 import { useGame } from '@/src/store/game';
 import { useNet } from '@/src/store/net';
 import { player } from '@/src/game/player/playerState';
@@ -41,6 +41,9 @@ export function TopRightBar({ compact }: { compact: boolean }) {
     <div className="pointer-events-none fixed right-0 top-0 z-10 flex flex-col items-end gap-2 p-[max(12px,env(safe-area-inset-top))] sm:p-5">
       <Minimap width={w} height={w / 2} />
       <div className="flex items-center gap-1.5">
+        <IconButton label="메인으로" active={panels.home} onClick={() => togglePanel('home')}>
+          <House size={18} />
+        </IconButton>
         <div className="glass flex h-9 items-center gap-2 !rounded-[10px] px-3 text-caption text-foam">
           <span className={`inline-block h-2 w-2 rounded-full ${DOT[status] ?? 'bg-mist'}`} />
           {status === 'searching' ? '주변을 찾는 중…' : `주변 ${peers}명`}

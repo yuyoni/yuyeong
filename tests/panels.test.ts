@@ -5,7 +5,7 @@ import { addStamp, distanceStep, formatKm, formatStampDate, isStampList, sortRec
 import type { Panels } from '@/src/store/game';
 import { DESKTOP_ROWS, helpVisible, shouldAutoShow, TOUCH_ROWS, useHelp } from '@/src/ui/HelpPopover';
 
-const closed: Panels = { map: false, passport: false, settings: false, chat: false };
+const closed: Panels = { map: false, passport: false, settings: false, home: false, chat: false };
 
 describe('패널 단축키와 입력 잠금', () => {
   it('M/P는 토글, Esc는 열린 모달이 있으면 닫기, 없으면 설정 열기', () => {

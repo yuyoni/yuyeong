@@ -3,7 +3,7 @@
  * 설정(Esc, 02 문서 3.7): 중앙 모달 480px, 탭 그래픽 / 사운드 / 조작 / 하늘 / 정보.
  * 값은 설정 스토어에 즉시 반영되고 localStorage에 저장된다(store/settings.ts 구독).
  */
-import { X } from 'lucide-react';
+import { House, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useQuality } from '@/src/game/quality';
 import { useGame } from '@/src/store/game';
@@ -135,7 +135,7 @@ export function Settings() {
                 <li>지도 데이터: Natural Earth (퍼블릭 도메인)</li>
                 <li>아바타·물고기·지형·소리는 모두 코드로 만들었어요</li>
                 <li>회원가입도 서버 저장소도 없어요. 닉네임·여권·설정은 이 브라우저에만 저장돼요</li>
-                <li>다른 사람과는 P2P(WebRTC)로 직접 연결돼요</li>
+                <li>다른 사람과는 저장하지 않는 중계 서버(안 되면 P2P)로 실시간 연결돼요</li>
               </ul>
               <button
                 type="button"
@@ -146,6 +146,16 @@ export function Settings() {
               </button>
             </div>
           )}
+        </div>
+        <div className="mt-4 border-t border-foam/10 pt-3">
+          <button
+            type="button"
+            onClick={() => togglePanel('home', true)}
+            className="flex h-10 w-full items-center justify-center gap-2 rounded-xl text-body font-semibold text-mist hover:bg-ocean/50 hover:text-foam"
+          >
+            <House size={16} aria-hidden />
+            메인 메뉴로
+          </button>
         </div>
       </div>
     </div>

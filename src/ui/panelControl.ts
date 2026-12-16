@@ -11,7 +11,7 @@ import { input } from '@/src/input/state';
 import { useGame, type Panels } from '@/src/store/game';
 import { useHelp } from './HelpPopover';
 
-export const anyModalOpen = (p: Panels): boolean => p.map || p.passport || p.settings;
+export const anyModalOpen = (p: Panels): boolean => p.map || p.passport || p.settings || p.home;
 
 /** 게임 입력 허용 여부(순수): 플레이 중이고 아무 패널도 열려 있지 않을 때만 */
 export function inputAllowed(screen: string, p: Panels): boolean {
