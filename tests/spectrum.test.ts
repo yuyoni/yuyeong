@@ -3,8 +3,10 @@ import {
   CPU_WAVES,
   MAX_CHOP,
   MAX_KA,
+  AMP_WOBBLE,
   MOD_MAX,
   MOD_MIN,
+  PHASE_WOBBLE,
   RATIO_MAX,
   RATIO_MIN,
   SLOTS,
@@ -18,6 +20,8 @@ import {
   nearIntegerRatio,
   spectrumShape,
   swellWavelength,
+  waveWobble,
+  windChop,
 } from '@/src/game/ocean/spectrum';
 import { waveHeight, setWaveWeather, waveSet } from '@/src/game/ocean/gerstner';
 
@@ -165,5 +169,35 @@ describe('spectrum: 공간 변조', () => {
     expect(CPU_WAVES).toBe(6);
     for (let i = 0; i < 20; i++) expect(waveHeight(i * 13.1, i * -7.7, 16)).toBe(waveHeight(i * 13.1, i * -7.7, 6));
     expect(waveSet.sumA).toBeGreaterThan(0);
+  });
+
+  it('바람이 셀수록 마루가 뾰족(Q 증가, 접힘 상한 유지)', () => {
+    expect(windChop(2)).toBeCloseTo(0.55, 6);
+    expect(windChop(15)).toBeCloseTo(1, 6);
+    expect(windChop(8)).toBeGreaterThan(windChop(4));
+    const a = buildSpectrum(calm, createWaveSet());
+    const b = buildSpectrum({ ...calm, wind: 12 }, createWaveSet());
+    expect(b.q[0]).toBeGreaterThan(a.q[0]);
+  });
+
+  it('시간 흔들림: 범위 안, 결정적, 30초 동안 반복 없이 변한다', () => {
+    const a1 = new Float64Array(WAVE_COUNT);
+    const p1 = new Float64Array(WAVE_COUNT);
+    const a2 = new Float64Array(WAVE_COUNT);
+    const p2 = new Float64Array(WAVE_COUNT);
+    const t0 = 1_780_000_000;
+    waveWobble(t0, a1, p1);
+    waveWobble(t0, a2, p2);
+    expect(Array.from(a2)).toEqual(Array.from(a1));
+    for (let i = 0; i < WAVE_COUNT; i++) {
+      expect(Math.abs(a1[i] - 1)).toBeLessThanOrEqual(AMP_WOBBLE + 1e-9);
+      expect(Math.abs(p1[i])).toBeLessThanOrEqual(PHASE_WOBBLE + 1e-9);
+    }
+    const seen: string[] = [];
+    for (let k = 0; k < 6; k++) {
+      waveWobble(t0 + k * 6, a2, p2);
+      seen.push(Array.from(a2, (v) => v.toFixed(3)).join(','));
+    }
+    expect(new Set(seen).size).toBe(6);
   });
 });

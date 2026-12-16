@@ -8,14 +8,14 @@ import {
   waveSet,
   waveState,
 } from '@/src/game/ocean/gerstner';
-import { MOD_MAX, modPhases } from '@/src/game/ocean/spectrum';
+import { AMP_WOBBLE, MOD_MAX, modPhases } from '@/src/game/ocean/spectrum';
 
 describe('gerstner', () => {
-  it('높이는 진폭 합 × 최대 변조(1.3)를 넘지 않는다', () => {
+  it('높이는 진폭 합 × 최대 변조(1.4) × 흔들림(1.18)를 넘지 않는다', () => {
     setWaveWeather({ hs: 2, period: 9, wind: 8, waveDir: 1, windDir: 1.2 });
     for (let i = 0; i < 200; i++) {
       const h = waveHeight(i * 3.7, i * -2.1, 8);
-      expect(Math.abs(h)).toBeLessThanOrEqual(waveSet.sumA * MOD_MAX + 1e-9);
+      expect(Math.abs(h)).toBeLessThanOrEqual(waveSet.sumA * MOD_MAX * (1 + AMP_WOBBLE) + 1e-9);
     }
   });
 

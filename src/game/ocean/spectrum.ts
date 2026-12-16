@@ -74,9 +74,13 @@ export const RATIO_MAX = 2.5;
 /** 정수비 회피 허용 오차 */
 export const RATIO_INT_TOL = 0.04;
 /** 공간 변조 범위 */
-export const MOD_MIN = 0.6;
-export const MOD_MAX = 1.3;
-export const MOD_AMOUNT = 0.32;
+/** 파군(groupiness): 저주파 지리 노이즈 2개로 파별 진폭 0.5~1.4배 */
+export const MOD_MIN = 0.5;
+export const MOD_MAX = 1.4;
+export const MOD_AMOUNT = 0.42;
+/** 시간 흔들림: 파별 진폭 ±18%, 위상 ±0.6rad를 수십 초 주기로(절대 시각 기반이라 피어끼리 같다) */
+export const AMP_WOBBLE = 0.18;
+export const PHASE_WOBBLE = 0.6;
 const SEED = 0x0cea4;
 
 /** 너울(피크) 파장: λ = g T² / 2π × 0.35, 10~120u */
@@ -194,6 +198,30 @@ function lerpAngle(a: number, b: number, t: number): number {
   return a + d * t;
 }
 
+/** 풍속 → Gerstner Q 기본값: 잔잔 0.55 → 15m/s 이상 1.0 */
+export function windChop(wind: number): number {
+  const t = Math.min(1, Math.max(0, (wind - 2) / 13));
+  return 0.55 + 0.45 * t * t * (3 - 2 * t);
+}
+
+/** 슬롯별 흔들림 주기(초): 진폭 23~71s, 위상 37~97s — 서로 정수비가 아니게 무리수 간격 */
+export const WOBBLE_PERIODS = Array.from({ length: WAVE_COUNT }, (_, i) => {
+  const fa = (i * 0.618034) % 1;
+  const fp = (i * 0.414214 + 0.27) % 1;
+  return { amp: 23 + 48 * fa, phase: 37 + 60 * fp, off: (i * 2.399963) % TAU };
+});
+
+/** 절대 시각 tSec → 파별 진폭 배율·위상 오프셋(할당 없음) */
+export function waveWobble(tSec: number, ampOut: Float64Array, phaseOut: Float64Array): void {
+  for (let i = 0; i < WAVE_COUNT; i++) {
+    const p = WOBBLE_PERIODS[i];
+    const ta = (tSec % (p.amp * 1000)) / p.amp;
+    const tp = (tSec % (p.phase * 1000)) / p.phase;
+    ampOut[i] = 1 + AMP_WOBBLE * Math.sin(TAU * ta + p.off);
+    phaseOut[i] = PHASE_WOBBLE * Math.sin(TAU * tp + p.off * 1.7);
+  }
+}
+
 /** 날씨 → 파도 세트(할당 없음) */
 export function buildSpectrum(inp: WaveInput, out: WaveSet): WaveSet {
   const total = clampHs(inp.hs) * AMP_PER_HS;
@@ -260,7 +288,8 @@ export function buildSpectrum(inp: WaveInput, out: WaveSet): WaveSet {
     chop += out.k[i] * out.a[i];
     sumA += out.a[i];
   }
-  const q = chop > MAX_CHOP ? MAX_CHOP / chop : 1;
+  // 바람이 셀수록 마루가 뾰족(Q↑). 합이 MAX_CHOP을 넘으면 비율로 깎아 접힘 방지
+  const q = Math.min(windChop(inp.wind), chop > MAX_CHOP ? MAX_CHOP / chop : 1);
   for (let i = 0; i < WAVE_COUNT; i++) out.q[i] = q;
   out.sumA = sumA;
   sortByAmplitude(out);
@@ -330,7 +359,7 @@ export function modNoise(x: number, z: number, phases: ArrayLike<number>, out: {
   out.n2 = m[2].weight * Math.sin(m[2].kx * x + m[2].kz * z + phases[2]) + m[3].weight * Math.sin(m[3].kx * x + m[3].kz * z + phases[3]);
 }
 
-/** 슬롯 i의 진폭 배율(0.6~1.3) */
+/** 슬롯 i의 진폭 배율(0.5~1.4) */
 export function modFactor(i: number, n1: number, n2: number): number {
   const s = SLOTS[i];
   return Math.min(MOD_MAX, Math.max(MOD_MIN, 1 + MOD_AMOUNT * (s.modA * n1 + s.modB * n2)));
