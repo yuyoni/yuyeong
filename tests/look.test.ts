@@ -78,5 +78,5 @@ describe('프로필 마이그레이션', () => {
 });
 
 it('K = 캐릭터 패널', () => {
-  expect(hotkeyAction('KeyK', { map: false, passport: false, settings: false, home: false, character: false, chat: false })).toEqual({ kind: 'toggle', panel: 'character' });
+  expect(hotkeyAction('KeyK', { map: false, passport: false, settings: false, home: false, character: false, starbook: false, chat: false })).toEqual({ kind: 'toggle', panel: 'character' });
 });

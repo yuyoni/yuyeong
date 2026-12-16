@@ -66,11 +66,19 @@ export function sendLocalChat(text: string, now = Date.now()): boolean {
 }
 
 /**
- * 받은 메시지: 보낸 사람의 보간 위치(로컬 좌표)가 반경 안일 때만 로그·말풍선에 보인다.
+ * 받은 메시지: 보낸 사람의 보간 위치가 반경 안일 때만(바다는 로컬 좌표·player.pos, 우주는 지구 중심 좌표·우주선 위치) 로그·말풍선에 보인다.
  * 반환: 보였으면 true
  */
-export function receiveChat(peerId: string, name: string, color: string, text: string, sender: Vec3Like | null): boolean {
-  const dist = acceptChat(player.pos, sender);
+export function receiveChat(
+  peerId: string,
+  name: string,
+  color: string,
+  text: string,
+  sender: Vec3Like | null,
+  me: Vec3Like = player.pos,
+  radius: number = CHAT.radius,
+): boolean {
+  const dist = acceptChat(me, sender, radius);
   if (dist === null) return false;
   useNet.getState().addChat({ name, color, text, self: false, dist });
   pushBubble(peerId, text);

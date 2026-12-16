@@ -10,6 +10,7 @@ import { wantsTouchUi } from '@/src/input/touch';
 import { useNet } from '@/src/store/net';
 import { sendLocalChat } from '@/src/net/chat';
 import { chatLogName } from '@/src/net/chatProximity';
+import { anyModalOpen } from './panelControl';
 
 export function ChatBox() {
   const open = useGame((s) => s.panels.chat);
@@ -23,7 +24,7 @@ export function ChatBox() {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Enter' || open) return;
       const p = useGame.getState().panels;
-      if (p.map || p.passport || p.settings) return;
+      if (anyModalOpen(p)) return;
       const t = e.target;
       if (t instanceof HTMLElement && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
       if (useGame.getState().screen !== 'playing') return;

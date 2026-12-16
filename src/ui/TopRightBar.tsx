@@ -1,6 +1,6 @@
 'use client';
-/** 우측 상단: 세계 미니맵 + 바로 아래 줄(메인으로, 주변 N명, 위치 공유/지도/여권/설정) */
-import { House, Map as MapIcon, MapPin, Settings, Shirt, Stamp } from 'lucide-react';
+/** 우측 상단: 세계 미니맵 + 바로 아래 줄(메인으로, 주변 N명, 위치 공유/우주로/지도/여권/별자리 도감/설정) */
+import { House, Map as MapIcon, MapPin, Rocket, Settings, Shirt, Sparkles, Stamp } from 'lucide-react';
 import { useGame } from '@/src/store/game';
 import { useNet } from '@/src/store/net';
 import { player } from '@/src/game/player/playerState';
@@ -8,6 +8,7 @@ import { Minimap } from './Minimap';
 import { Compass } from './Compass';
 import { IconButton } from './components/controls';
 import { HelpPopover } from './HelpPopover';
+import { launchToSpace } from '@/src/space/realm';
 
 const DOT: Record<string, string> = { connected: 'bg-kelp', searching: 'bg-sun anim-pulse', offline: 'bg-mist' };
 
@@ -59,6 +60,9 @@ export function TopRightBar({ compact }: { compact: boolean }) {
         <IconButton label="위치 링크 복사" onClick={() => void share()}>
           <MapPin size={18} />
         </IconButton>
+        <IconButton label="우주로 (R)" onClick={() => void launchToSpace()}>
+          <Rocket size={18} />
+        </IconButton>
         <IconButton label="세계 지도 (M)" active={panels.map} onClick={() => togglePanel('map')}>
           <MapIcon size={18} />
         </IconButton>
@@ -67,6 +71,9 @@ export function TopRightBar({ compact }: { compact: boolean }) {
         </IconButton>
         <IconButton label="여권 (P)" active={panels.passport} onClick={() => togglePanel('passport')}>
           <Stamp size={18} />
+        </IconButton>
+        <IconButton label="별자리 도감 (B)" active={panels.starbook} onClick={() => togglePanel('starbook')}>
+          <Sparkles size={18} />
         </IconButton>
         <IconButton label="설정 (Esc)" active={panels.settings} onClick={() => togglePanel('settings')}>
           <Settings size={18} />

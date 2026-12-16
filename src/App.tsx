@@ -31,6 +31,7 @@ import { Toasts } from '@/src/ui/Toasts';
 import { WorldMap } from '@/src/ui/WorldMap';
 import { Passport } from '@/src/ui/Passport';
 import { Settings } from '@/src/ui/Settings';
+import { Starbook } from '@/src/ui/Starbook';
 import { HomeConfirm } from '@/src/ui/HomeConfirm';
 import { HeadingStrip } from '@/src/ui/HeadingStrip';
 import { loadLastPosition, saveLastPosition } from '@/src/game/lastPosition';
@@ -41,6 +42,11 @@ import { packLook } from '@/src/game/player/appearance';
 import { CharacterPanel } from '@/src/ui/CharacterPanel';
 import { resolveRandomSpawn, spawnToastTitle } from '@/src/game/spawn';
 import type { SpawnOption } from '@/src/store/game';
+import { spaceFlight, useRealm } from '@/src/space/flightState';
+import { useStarbook } from '@/src/store/starbook';
+import { useRealmHotkey } from '@/src/space/useRealmHotkey';
+import { RealmFade } from '@/src/space/RealmFade';
+import { SpaceHud } from '@/src/space/SpaceHud';
 
 /** 출발지 드롭다운 값: 'random' | spawns.json id | 'shared' | 'last' */
 const RANDOM_ID = 'random';
@@ -99,6 +105,8 @@ function Game() {
   const [lastGeo, setLastGeo] = useState<Geo | null>(null);
   const headingStrip = useSettings((s) => s.headingStrip);
   usePanelControl();
+  useRealmHotkey();
+  const realm = useRealm((s) => s.realm);
 
   // 시작 화면이 될 때마다 마지막 위치를 다시 읽는다(메인 메뉴로 돌아온 직후 포함)
   useEffect(() => {
@@ -131,7 +139,7 @@ function Game() {
   useEffect(() => {
     if (debug || netDebug) {
       // 디버그 전용 콘솔 핸들(자동 검증용)
-      (window as unknown as Record<string, unknown>).__yy = { player, engine, input, useGame, useSettings, useQuality, usePassport, cameraState, underwaterState, audio, weatherState, remotePeers, shared, decorStats, bubbleApi, net };
+      (window as unknown as Record<string, unknown>).__yy = { player, engine, input, useGame, useSettings, useQuality, usePassport, cameraState, underwaterState, audio, weatherState, remotePeers, shared, decorStats, bubbleApi, net, spaceFlight, useStarbook };
     }
   }, [debug, netDebug]);
 
@@ -220,14 +228,15 @@ function Game() {
         <div className="fixed inset-0 grid place-items-center bg-abyss/70 text-body">바다로 들어가는 중…</div>
       )}
       {screen === 'playing' && (
-        <div className={`pointer-events-none fixed left-5 ${touchUi ? 'bottom-40' : 'bottom-5'}`}>
+        <div className={`pointer-events-none fixed left-5 z-20 ${touchUi ? 'bottom-40' : realm === 'space' ? 'bottom-16' : 'bottom-5'}`}>
           <ChatBox />
         </div>
       )}
       {screen === 'playing' && touchUi && <MobileControls />}
-      {screen === 'playing' && <TopRightBar compact={touchUi} />}
-      {screen === 'playing' && headingStrip && !touchUi && <HeadingStrip />}
-      {screen === 'playing' && (
+      {screen === 'playing' && realm === 'ocean' && <TopRightBar compact={touchUi} />}
+      {screen === 'playing' && realm === 'space' && <SpaceHud compact={touchUi} />}
+      {screen === 'playing' && realm === 'ocean' && headingStrip && !touchUi && <HeadingStrip />}
+      {screen === 'playing' && realm === 'ocean' && (
         <div className={`pointer-events-none fixed left-5 z-10 ${debug ? 'top-40' : 'top-5'}`}>
           {/* 위치 패널(Phase 8)이 이 위에 들어간다 */}
           <WeatherChip />
@@ -238,12 +247,14 @@ function Game() {
         <>
           <WorldMap />
           <Passport />
+          <Starbook />
           <Settings />
           <HomeConfirm />
         </>
       )}
       {(screen === 'start' || screen === 'playing') && <CharacterPanel />}
       <Toasts />
+      <RealmFade />
       {debug && <DebugOverlay />}
       {netDebug && screen === 'playing' && <NetDebugPanel />}
     </>

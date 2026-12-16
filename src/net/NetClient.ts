@@ -17,9 +17,12 @@ import { geoToLocal } from '@/src/world/geo';
 import { remotePeers } from './peerRegistry';
 import { chatHooks, receiveChat } from './chat';
 import { netConfig, type NetMode } from './config';
-import { RoomSet, TEST_ROOM, subscribeSet } from './cells';
+import { RoomSet, SPACE_ROOM, TEST_ROOM, subscribeSet } from './cells';
 import { PeerStore, type PeerEvent, type RemotePeer } from './peerStore';
-import { PROTOCOL_VERSION, makeState, parseMsg, sendIntervalMs, type NetMsg } from './protocol';
+import { PROTOCOL_VERSION, makeSpaceState, makeState, parseMsg, sendIntervalMs, type NetMsg } from './protocol';
+import { createSpaceSample } from './spaceInterp';
+import { CHAT } from '@/src/lib/constants';
+import { spaceFlight, type Realm } from '@/src/space/flightState';
 import { INTERP, createSample, type Sample } from './interpolation';
 import { sessionId } from './session';
 import type { Transport } from './Transport';
@@ -53,6 +56,8 @@ class NetClient {
   readonly events: string[] = [];
   /** ?netdebug=1&room=test: 셀 계산 없이 고정 방 하나 */
   testRoom = false;
+  /** 바다는 10° 셀 방, 우주는 SPACE_ROOM 하나 */
+  realm: Realm = 'ocean';
   private roomSet = new RoomSet(3000);
   private publishRoom = '';
   private roomsKey = '';
@@ -78,6 +83,23 @@ class NetClient {
     console.info(`[net] ${s}`);
   }
 
+  /**
+   * 바다 ↔ 우주 전환. 지금 방에 leave를 보내 남은 사람 화면에서 바로 사라지고,
+   * 새 방(우주는 SPACE_ROOM, 바다는 내 위치 셀)으로 즉시 옮긴다. 연결(트랜스포트)은 유지한다.
+   */
+  setRealm(realm: Realm): void {
+    if (this.realm === realm) return;
+    this.realm = realm;
+    if (!this.transport) return;
+    this.sendLeave();
+    for (const id of this.store.peers.keys()) this.removed(id);
+    this.store.clear();
+    this.roomSet.clear();
+    this.roomsKey = '';
+    this.lastSend = 0;
+    this.log(`realm → ${realm}`);
+    this.slowTick();
+  }
   /** 입수(playing) 시. 멱등 */
   start(): void {
     if (this.transport || netConfig.mode === 'off') {
@@ -247,7 +269,13 @@ class NetClient {
   }
 
   private chatPos = { x: 0, y: 0, z: 0 };
+  private spaceSample = createSpaceSample();
   private showChat(p: RemotePeer, text: string): void {
+    if (this.realm === 'space') {
+      const has = p.space.sample(performance.now() - INTERP.delayMs, this.spaceSample);
+      receiveChat(p.id, p.name, p.color, text, has ? this.spaceSample : null, spaceFlight.ctrl.pos, CHAT.spaceRadius);
+      return;
+    }
     const has = this.peerLocal(p, this.chatPos);
     receiveChat(p.id, p.name, p.color, text, has ? this.chatPos : null);
   }
@@ -271,7 +299,7 @@ class NetClient {
     const now = Date.now();
     const pnow = performance.now();
     // 방
-    const wanted = this.testRoom ? [TEST_ROOM] : subscribeSet(player.geo.lon, player.geo.lat);
+    const wanted = this.testRoom ? [TEST_ROOM] : this.realm === 'space' ? [SPACE_ROOM] : subscribeSet(player.geo.lon, player.geo.lat);
     this.publishRoom = wanted[0];
     const active = this.roomSet.update(wanted, now);
     const key = `${active.join(',')}|${this.publishRoom}`;
@@ -298,6 +326,10 @@ class NetClient {
   /** 매 프레임(ORDER.net): 상태 송신 */
   tick(): void {
     if (!this.transport) return;
+    if (this.realm === 'space') {
+      this.tickSpace();
+      return;
+    }
     const now = performance.now();
     const moving = player.speed > 0.2 || Math.abs(Math.atan2(Math.sin(player.heading - this.lastYaw), Math.cos(player.heading - this.lastYaw))) > 0.05;
     const drifting = player.drift.speed > 0.15;
@@ -321,6 +353,30 @@ class NetClient {
     );
   }
 
+  /** 우주 상태 송신: 이동 6Hz, 정지 1Hz */
+  private tickSpace(): void {
+    const now = performance.now();
+    const f = spaceFlight;
+    const c = f.ctrl;
+    const turned = Math.abs(Math.atan2(Math.sin(f.yaw - this.lastYaw), Math.cos(f.yaw - this.lastYaw))) > 0.05;
+    const hidden = typeof document !== 'undefined' && document.hidden;
+    if (now - this.lastSend < sendIntervalMs({ moving: c.speed > 0.5 || turned, drifting: false, hidden })) return;
+    this.lastSend = now;
+    this.lastYaw = f.yaw;
+    this.send(
+      makeSpaceState(sessionId, ++this.seq, {
+        x: c.pos.x,
+        y: c.pos.y,
+        z: c.pos.z,
+        yaw: f.yaw,
+        pitch: f.pitch,
+        vx: c.vel.x,
+        vy: c.vel.y,
+        vz: c.vel.z,
+        stroke: f.stroke,
+      }),
+    );
+  }
   /** 진단 패널 */
   diag() {
     const t = this.transport;
@@ -336,7 +392,7 @@ class NetClient {
       status: t ? t.status() : 'offline',
       rooms: t ? t.rooms() : [],
       extra: t ? t.extra() : {},
-      peers: [...this.store.peers.values()].map((p) => ({ id: p.id.slice(0, 8), name: p.name, hello: p.hasHello, snaps: p.snaps.size, age: Math.round(performance.now() - p.lastSeen) })),
+      peers: [...this.store.peers.values()].map((p) => ({ id: p.id.slice(0, 8), name: p.name, hello: p.hasHello, snaps: p.snaps.size + p.space.size, age: Math.round(performance.now() - p.lastSeen) })),
       held: this.store.heldCount,
       traffic: [...this.traffic],
       drops: { ...this.drops },
