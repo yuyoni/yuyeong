@@ -21,6 +21,7 @@ import { Seabed } from './terrain/Seabed';
 import { FarTerrain } from './terrain/FarTerrain';
 import { SeabedDecor } from './terrain/SeabedDecor';
 import { RemotePlayers } from './peers/RemotePlayers';
+import { SpaceFriendMarkers } from './peers/SpaceFriendMarkers';
 import { NetSync } from '@/src/net/NetSync';
 import { useRealm } from '@/src/space/flightState';
 import { SpaceScene } from '@/src/space/SpaceScene';
@@ -40,6 +41,7 @@ function OceanScene() {
       <OceanHorizon />
       <Player />
       <RemotePlayers />
+      <SpaceFriendMarkers />
       <CameraRig />
       <UnderwaterFog />
       <GodRays />

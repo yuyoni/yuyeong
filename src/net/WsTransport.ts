@@ -28,6 +28,7 @@ export class WsTransport implements Transport {
   readonly mode = 'ws' as const;
   private socks = new Map<string, Sock>();
   private publishRoom = '';
+  private alsoPublish: readonly string[] = [];
   private msgCbs = new Set<(raw: unknown, from: string) => void>();
   private leaveCbs = new Set<(from: string) => void>();
   private fails = 0;
@@ -44,9 +45,10 @@ export class WsTransport implements Transport {
     private readonly log: (s: string) => void = () => {},
   ) {}
 
-  setRooms(rooms: readonly string[], publishRoom: string): void {
+  setRooms(rooms: readonly string[], publishRoom: string, alsoPublish: readonly string[] = []): void {
     if (this.disposed) return;
     this.publishRoom = publishRoom;
+    this.alsoPublish = alsoPublish.filter((r) => r !== publishRoom && rooms.includes(r));
     for (const [room, s] of this.socks) {
       if (!rooms.includes(room)) {
         s.wanted = false;
@@ -55,7 +57,7 @@ export class WsTransport implements Transport {
       }
     }
     for (const room of rooms) {
-      const pub = room === publishRoom;
+      const pub = room === publishRoom || this.alsoPublish.includes(room);
       const s = this.socks.get(room);
       if (!s) {
         const ns: Sock = { room, ws: null, pub, attempt: 0, timer: null, wanted: true, opened: false, fails: 0 };
@@ -153,9 +155,11 @@ export class WsTransport implements Transport {
     if (data.length > MAX_MSG_BYTES) return;
     if (!ws || ws.readyState !== 1) {
       if (msg.t === 'h') this.pendingHello = data;
-      return;
+    } else ws.send(data);
+    for (const room of this.alsoPublish) {
+      const o = this.socks.get(room)?.ws;
+      if (o && o.readyState === 1) o.send(data);
     }
-    ws.send(data);
   }
 
   onMessage(cb: (raw: unknown, from: string) => void): () => void {
@@ -179,7 +183,7 @@ export class WsTransport implements Transport {
       room: s.room,
       state: s.ws ? names[s.ws.readyState] : s.timer ? `retry #${s.attempt}` : 'CLOSED',
       peers: -1,
-      publish: s.room === this.publishRoom,
+      publish: s.room === this.publishRoom || this.alsoPublish.includes(s.room),
     }));
   }
 

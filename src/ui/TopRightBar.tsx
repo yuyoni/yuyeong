@@ -27,6 +27,7 @@ export function TopRightBar({ compact }: { compact: boolean }) {
   const pushToast = useGame((s) => s.pushToast);
   const status = useNet((s) => s.status);
   const peers = useNet((s) => s.peerCount);
+  const inSpace = useNet((s) => s.spaceCount);
   const w = compact ? 140 : 200;
   const cs = compact ? 44 : 52;
 
@@ -55,7 +56,7 @@ export function TopRightBar({ compact }: { compact: boolean }) {
         </IconButton>
         <div className="glass flex h-9 items-center gap-2 !rounded-[10px] px-3 text-caption text-foam">
           <span className={`inline-block h-2 w-2 rounded-full ${DOT[status] ?? 'bg-mist'}`} />
-          {status === 'searching' ? '주변을 찾는 중…' : `주변 ${peers}명`}
+          {status === 'searching' ? '주변을 찾는 중…' : `주변 ${peers}명${inSpace > 0 ? ` · 🚀 우주 ${inSpace}명` : ''}`}
         </div>
         <IconButton label="위치 링크 복사" onClick={() => void share()}>
           <MapPin size={18} />

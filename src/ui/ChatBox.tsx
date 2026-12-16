@@ -58,7 +58,7 @@ export function ChatBox() {
         {chat.slice(-5).map((l) => (
           <li key={l.id} className="truncate drop-shadow">
             <span style={{ color: l.color }} className="font-semibold">
-              {chatLogName(l.name, l.dist)}
+              {chatLogName(l.name, l.dist, l.where)}
             </span>
             <span className="text-mist">: </span>
             <span className="text-foam">{l.text}</span>

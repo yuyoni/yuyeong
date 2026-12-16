@@ -86,3 +86,24 @@ export class RoomSet {
     this.current = [];
   }
 }
+
+export interface RealmRooms {
+  /** 구독할 방(첫 원소가 주 발행 방) */
+  rooms: string[];
+  publish: string;
+  /** 함께 발행할 방 */
+  also: string[];
+}
+
+/**
+ * 바다/우주별 방(순수). geo는 바다 위치, 우주에서는 출발한 바다 위치(우주에서 바뀌지 않음).
+ *  - 바다: 내 위치 2×2 셀 구독, 현재 셀 발행
+ *  - 우주: 우주 방 + 출발지 2×2 셀 구독, 우주 방과 출발 셀 둘 다 발행
+ *    → 우주 친구끼리 만나고, 바다에 남은 친구도 계속 보인다(채팅도 닿는다)
+ */
+export function realmRooms(realm: 'ocean' | 'space', lon: number, lat: number, testRoom = false): RealmRooms {
+  if (testRoom) return { rooms: [TEST_ROOM], publish: TEST_ROOM, also: [] };
+  const cells = subscribeSet(lon, lat);
+  if (realm === 'space') return { rooms: [SPACE_ROOM, ...cells], publish: SPACE_ROOM, also: [cells[0]] };
+  return { rooms: cells, publish: cells[0], also: [] };
+}

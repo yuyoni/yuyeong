@@ -48,6 +48,7 @@ export function SpaceHud({ compact }: { compact: boolean }) {
   const togglePanel = useGame((s) => s.togglePanel);
   const status = useNet((s) => s.status);
   const peers = useNet((s) => s.peerCount);
+  const inSpace = useNet((s) => s.spaceCount);
   return (
     <>
       <div className="pointer-events-none fixed left-5 top-5 z-10">
@@ -77,7 +78,7 @@ export function SpaceHud({ compact }: { compact: boolean }) {
       <div className="pointer-events-none fixed right-0 top-0 z-10 flex items-center gap-1.5 p-[max(12px,env(safe-area-inset-top))] sm:p-5">
         <div className="glass flex h-9 items-center gap-2 !rounded-[10px] px-3 text-caption text-foam">
           <span className={`inline-block h-2 w-2 rounded-full ${status === 'connected' ? 'bg-kelp' : status === 'searching' ? 'bg-sun anim-pulse' : 'bg-mist'}`} />
-          {status === 'searching' ? '우주를 찾는 중…' : `우주에 ${peers}명`}
+          {status === 'searching' ? '우주를 찾는 중…' : `우주 ${inSpace}명 · 바다 ${peers - inSpace}명`}
         </div>
         <button
           type="button"
