@@ -3,7 +3,7 @@
 import { useEffect, useMemo } from 'react';
 import { controls } from '@/src/input/state';
 import { debugState } from '@/src/lib/debug';
-import { clamp, damp, dampAngle } from '@/src/lib/math';
+import { damp, dampAngle } from '@/src/lib/math';
 import { useGame } from '@/src/store/game';
 import { engine, maybeRebase } from '@/src/game/engine';
 import { ORDER, registerSystem } from '@/src/game/systems';
@@ -15,6 +15,7 @@ import { Stroke } from './PlayerController';
 import { createSwimmer } from './Swimmer';
 import { appearanceFromSeed } from './appearance';
 import { EMOTES, SwimAnimator } from './swimAnimation';
+import { POSTURE, pitchAdd, travelPitch } from './posture';
 
 const faceState = { speed: 0, breathing: false, happy: false };
 
@@ -75,15 +76,12 @@ export function Player() {
 
         // 진행 방향(yaw)과 속도 방향 피치를 부드럽게 따라간다
         yaw = dampAngle(yaw, player.heading, 12, dt); // 약 0.25초에 이동 방향으로
+        // 몸 피치 = 이동 방향 피치(수평 기준 ±80°), 수평 영법 가중치만큼(posture.ts). 방향은 0.4초 slerp
         const v = player.vel;
-        const hs = Math.hypot(v.x, v.z);
-        const moving = player.speed > 0.6 || player.airborne;
-        const target = moving ? Math.atan2(v.y, Math.max(hs, 0.001)) : 0;
-        vPitch = damp(vPitch, target, player.airborne ? 10 : 4, dt);
-        const w = anim.weights;
-        const jumpW = anim.emote === 'jump' || player.airborne ? 1 : 0;
-        const horiz = clamp(w[Stroke.Dive] + w[Stroke.Freestyle] + w[Stroke.Cruise] + jumpW, 0, 1);
-        rig.setBody(player.pos.x, player.pos.y, player.pos.z, yaw, vPitch * horiz);
+        const moving = player.speed > POSTURE.moveSpeed || player.airborne;
+        vPitch = damp(vPitch, travelPitch(v.x, v.y, v.z, moving), player.airborne ? 10 : 4, dt);
+        const add = pitchAdd(anim.weights, vPitch, anim.emote === 'jump' || player.airborne);
+        rig.setBody(player.pos.x, player.pos.y, player.pos.z, yaw, add, dt);
       }),
     ];
     return () => offs.forEach((f) => f());

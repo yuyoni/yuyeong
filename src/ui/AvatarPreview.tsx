@@ -23,7 +23,7 @@ function Model({ seed, color }: { seed: number; color: string }) {
     rig.applyPose(anim.pose);
     rig.update(dt, face);
     // 물 위(y>0)에 두어 수중 효과가 걸리지 않게
-    rig.setBody(0, 1, 0, state.clock.elapsedTime * 0.6 + Math.PI, 0);
+    rig.setBody(0, 1.0, 0, state.clock.elapsedTime * 0.6 + Math.PI, 0);
   });
   return <primitive object={rig.root} />;
 }
@@ -34,12 +34,12 @@ export function AvatarPreview({ seed, color, size = 180 }: { seed: number; color
       <Canvas
         dpr={[1, 2]}
         gl={{ antialias: true, alpha: true }}
-        camera={{ fov: 28, near: 0.1, far: 20, position: [0, 1.0, 3.9] }}
+        camera={{ fov: 28, near: 0.1, far: 20, position: [0, 1.2, 4.9] }}
         onCreated={({ gl, camera }) => {
           gl.toneMapping = ACESFilmicToneMapping;
           gl.toneMappingExposure = 1.1;
           gl.outputColorSpace = SRGBColorSpace;
-          camera.lookAt(0, 0.85, 0);
+          camera.lookAt(0, 1.05, 0);
         }}
       >
         <hemisphereLight args={['#CFEFF7', '#1B4B5E', 1.4]} />

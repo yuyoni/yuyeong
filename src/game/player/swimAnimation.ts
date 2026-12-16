@@ -10,6 +10,8 @@
  */
 import { Stroke } from './PlayerController';
 
+const FLOAT_TILT = (30 * Math.PI) / 180;
+
 export const P = {
   bodyPitch: 0,
   bodyRoll: 1,
@@ -140,8 +142,8 @@ export function strokePose(stroke: Stroke, phase: number, t: number, out: Pose):
       break;
     }
     case Stroke.Float: {
-      // 수중 정지: 느린 개헤엄, 몸은 비스듬히
-      out[P.bodyPitch] = -0.75 + Math.sin(t * 0.6) * 0.05;
+      // 수중 정지: 느린 개헤엄, 몸은 30° 비스듬히
+      out[P.bodyPitch] = -FLOAT_TILT + Math.sin(t * 0.6) * 0.05;
       out[P.rootY] = Math.sin(t * 0.8) * 0.04;
       out[P.shLx] = 1.4 + Math.sin(a) * 0.35;
       out[P.shRx] = 1.4 + Math.sin(a + Math.PI) * 0.35;
@@ -286,10 +288,11 @@ export function lerpPose(a: Pose, b: Pose, w: number, out: Pose): Pose {
 }
 
 export const STROKE_COUNT = 5;
-export const CROSSFADE = 0.3;
+/** 영법 전환(0.4초, 몸 방향 slerp와 같은 길이) */
+export const CROSSFADE = 0.4;
 
 /**
- * 영법 크로스페이드(0.3초)와 사이클 위상을 관리한다. 할당 없음.
+ * 영법 크로스페이드(0.4초)와 사이클 위상을 관리한다. 할당 없음.
  */
 export class SwimAnimator {
   readonly weights = new Float32Array(STROKE_COUNT);
