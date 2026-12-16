@@ -9,8 +9,8 @@ describe('디버그 시각 검증 파라미터', () => {
     expect(v.pitchDeg).toBeNull();
   });
   it('턴테이블·깊이·피치·시각·자동 입수', () => {
-    const v = parseDebugView('?debug=1&scene=avatar&depth=20&pitch=60&time=12&autostart=1&seed=42');
-    expect(v).toEqual({ scene: 'avatar', depth: 20, pitchDeg: 60, time: 12, autostart: true, seed: 42 });
+    const v = parseDebugView('?debug=1&scene=avatar&depth=20&pitch=60&yaw=90&time=12&autostart=1&seed=42');
+    expect(v).toEqual({ scene: 'avatar', depth: 20, pitchDeg: 60, yawDeg: 90, time: 12, autostart: true, seed: 42 });
   });
   it('bottom, 범위 제한, 잘못된 값', () => {
     expect(parseDebugView('?debug=1&depth=bottom').depth).toBe('bottom');

@@ -15,7 +15,8 @@ export const hexToRgb = (hex: string): RGB => {
 };
 
 export const PALETTE = {
-  dayShallow: hexToRgb('#1A8A9A'),
+  /** 수평 방향 안개색(얕은 낮). 위·아래는 UW_GRADIENT */
+  dayShallow: hexToRgb('#12607A'),
   dayDeep: hexToRgb('#0A3A5C'),
   nightShallow: hexToRgb('#0B3354'),
   nightDeep: hexToRgb('#061F38'),
@@ -23,6 +24,51 @@ export const PALETTE = {
   waterFloor: hexToRgb('#0A2D47'),
   nightSkyHorizon: hexToRgb('#13294A'),
   nightSkyZenith: hexToRgb('#050E1F'),
+};
+
+/**
+ * 수중 안개의 시선 방향 그라데이션(화면 sRGB): 위(밝은 청록, 태양 쪽은 셰이더가 더 밝게) → 수평(PALETTE) → 아래(깊은 남색).
+ * 낮/밤 × 얕음(0m)/깊음(150m) 네 모서리를 depth·daylight로 보간한다.
+ */
+export const UW_GRADIENT = {
+  up: { dayShallow: hexToRgb('#2A9DB0'), dayDeep: hexToRgb('#164E72'), nightShallow: hexToRgb('#12406A'), nightDeep: hexToRgb('#0A2C4E') },
+  down: { dayShallow: hexToRgb('#0A3550'), dayDeep: hexToRgb('#062640'), nightShallow: hexToRgb('#071F38'), nightDeep: hexToRgb('#041629') },
+} as const;
+
+type Corners = { dayShallow: RGB; dayDeep: RGB; nightShallow: RGB; nightDeep: RGB };
+
+function corners(c: Corners, depth: number, day: number, flash: number, out: RGB): RGB {
+  const s = smoothstep(0, DEEP_RANGE, depth);
+  for (let i = 0; i < 3; i++) {
+    const d = c.dayShallow[i] + (c.dayDeep[i] - c.dayShallow[i]) * s;
+    const n = c.nightShallow[i] + (c.nightDeep[i] - c.nightShallow[i]) * s;
+    out[i] = Math.min(1, n + (d - n) * day + flash * 0.25);
+  }
+  return out;
+}
+
+/** 위·수평·아래 안개색(sRGB) 한 번에 */
+export function underwaterFogGradient(depth: number, day: number, flash: number, up: RGB, hor: RGB, down: RGB): void {
+  corners(UW_GRADIENT.up, depth, day, flash, up);
+  corners(PALETTE, depth, day, flash, hor);
+  corners(UW_GRADIENT.down, depth, day, flash, down);
+}
+
+/**
+ * 수중 가시거리(05 문서 5.2): 안개 90% 거리 = 얕은 곳(< 20m) 약 110u, 깊이 100에서 약 60u.
+ * 안개 f = 1 − exp(−(d·k)²) = 0.9 → d·k = √ln10 ≈ 1.517
+ */
+export const FOG90 = Math.sqrt(Math.log(10));
+export const UW_VIS = { shallow: 110, deep: 60, from: 20, to: 100 } as const;
+export const uwFogDensity = (depth: number): number => {
+  const t = smoothstep(UW_VIS.from, UW_VIS.to, depth);
+  return FOG90 / (UW_VIS.shallow + (UW_VIS.deep - UW_VIS.shallow) * t);
+};
+export const uwVisibility = (depth: number): number => FOG90 / uwFogDensity(depth);
+/** 아래 해저까지 거리가 가시거리를 넘으면 1(깊은 바다 연출: 아래쪽 안개를 더 어둡게) */
+export const deepSeaFactor = (floorDist: number, depth: number): number => {
+  const v = uwVisibility(depth);
+  return smoothstep(v * 0.85, v * 1.25, floorDist);
 };
 
 export const NIGHT_FLOOR = { underwater: 0.45, surface: 0.35 };

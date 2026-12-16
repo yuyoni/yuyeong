@@ -18,6 +18,7 @@ import { RegionSystem } from './RegionSystem';
 import { QualityController } from './QualityController';
 import { Seabed } from './terrain/Seabed';
 import { FarTerrain } from './terrain/FarTerrain';
+import { SeabedDecor } from './terrain/SeabedDecor';
 
 /** 씬 루트 */
 export function World() {
@@ -27,6 +28,7 @@ export function World() {
       <fogExp2 attach="fog" args={['#8FC4DA', 0.00018]} />
       <SkyDome />
       <Seabed />
+      <SeabedDecor />
       <FarTerrain />
       <OceanSurface />
       <OceanHorizon />

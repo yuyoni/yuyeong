@@ -19,7 +19,7 @@ const OUT_DIR = path.join(ROOT, 'debug-shots');
 const VIEWPORT = { width: 1280, height: 760 };
 
 /** 장면 정의: 쿼리 + (선택) 페이지 준비 스크립트 */
-const JEJU = 'lat=33.39&lon=126.23';
+const JEJU = 'lat=33.17&lon=126.25';
 const SCENES = [
   { name: '1a-avatar-front', avatar: true, angle: Math.PI },
   { name: '1b-avatar-side', avatar: true, angle: Math.PI / 2 },
@@ -27,7 +27,7 @@ const SCENES = [
   { name: '1d-avatar-dive', avatar: true, angle: Math.PI * 0.75, stroke: 2 },
   { name: '1e-avatar-grid', avatar: true, angle: Math.PI * 0.85, grid: true },
   { name: '2-jeju-d8-up60', query: `${JEJU}&depth=8&pitch=60` },
-  { name: '3-jeju-d8-level', query: `${JEJU}&depth=8&pitch=0` },
+  { name: '3-jeju-d8-level', query: `${JEJU}&depth=8&pitch=0&yaw=150` },
   { name: '4-jeju-bottom-down40', query: `${JEJU}&depth=bottom&pitch=-40` },
   { name: '5-okinawa-d30-level', query: 'lat=27.45&lon=126.47&depth=30&pitch=0' },
 ];

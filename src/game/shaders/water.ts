@@ -263,11 +263,11 @@ void main() {
     // 창 밖: 전반사 = 아래쪽 바다 색 반사(수중 안개색 × 0.9). 하얗게 되지 않는다
     float camDepth = max(0.0, -cameraPosition.y);
     float nearSurf = 1.0 - smoothstep(0.0, 8.0, camDepth);   // 깊이 0~4: 은빛 반짝임, 8 이상: 거의 안개색
-    vec3 tir = uwFogDir(-1.0) * 0.9 * (1.0 + 0.35 * nearSurf * (0.6 + 0.4 * vnoise(p * 0.9 + uTime * 0.6)));
+    vec3 tir = uwFogDir(vec3(0.0, -1.0, 0.0)) * 0.9 * (1.0 + 0.35 * nearSurf * (0.6 + 0.4 * vnoise(p * 0.9 + uTime * 0.6)));
     float ring = exp(-pow((angle - CRIT) / SOFT, 2.0)) * 0.22;
     col = mix(tir, skyIn, inWindow) + vec3(0.6, 0.9, 0.95) * ring * (0.3 + 0.7 * uSunIntensity);
     // 거리 안개(핵심): 먼 수면은 수중 안개색으로 녹아 메시 끝이 절대 보이지 않는다
-    col = uwFog(col, dist, -V.y);
+    col = uwFog(col, vWorld);
   }
 
   gl_FragColor = vec4(col, 1.0);
@@ -294,6 +294,10 @@ export function createWaterMaterial(kind: 'near' | 'horizon', halfSize: number):
       uUnderwater: shared.uUnderwater,
       uUwFogColor: shared.uUwFogColor,
       uUwFogDensity: shared.uUwFogDensity,
+      uUwFogUp: shared.uUwFogUp,
+      uUwFogDown: shared.uUwFogDown,
+      uUwDeep: shared.uUwDeep,
+      uUwSun: shared.uUwSun,
       uWaves: shared.uWaves,
       uWaveA: shared.uWaveA,
       uWaveQ: shared.uWaveQ,

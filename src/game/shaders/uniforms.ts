@@ -42,7 +42,12 @@ export const shared = {
   /** 수중 블렌드 0→1 */
   uUnderwater: { value: 0 },
   uUwFogColor: { value: new Color('#1A8A9A') },
-  uUwFogDensity: { value: 0.018 },
+  uUwFogDensity: { value: 0.0138 },
+  /** 수중 안개 그라데이션: 위(밝은 청록)·아래(깊은 남색) 색(선형), 깊은 바다 계수, 낮 계수 */
+  uUwFogUp: { value: new Color('#2A9DB0') },
+  uUwFogDown: { value: new Color('#0A3550') },
+  uUwDeep: { value: 0 },
+  uUwSun: { value: 1 },
   /** 카메라 수심(+수중) */
   uCamDepth: { value: 0 },
   /** 파도(날씨에서 매 프레임 갱신): dx, dz, k */

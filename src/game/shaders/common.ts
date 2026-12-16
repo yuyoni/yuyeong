@@ -68,19 +68,40 @@ vec3 applyFog(vec3 col, float dist) {
 }
 `;
 
-/** 수중 안개 함수(uUwFogColor, uUwFogDensity 유니폼은 사용처에서 선언) */
+/**
+ * 수중 안개(05 문서 5.2): 거리 + 높이 안개 + 시선 방향 3색 그라데이션. FogExp2 대신 모든 커스텀 셰이더가 공유한다.
+ * 사용처에서 uUwFogColor(수평색), uSunDir, (cameraPosition)을 제공해야 한다. 배경 구도 같은 uwFogDir을 쓴다.
+ */
 export const uwFogFnGlsl = /* glsl */ `
-// 수중 안개색의 시선 방향 그라데이션: 올려다보면(수면 쪽) 밝고, 내려다보면 어둡다
-vec3 uwFogDir(float viewY) {
-  return uUwFogColor * mix(1.0, 1.4, smoothstep(-0.6, 0.9, viewY));
+uniform vec3 uUwFogUp;
+uniform vec3 uUwFogDown;
+uniform float uUwDeep;
+uniform float uUwSun;
+// 가시거리: 안개 90% 거리 얕은 곳(< 20m) 110u → 깊이 100에서 60u (palette.ts uwFogDensity와 같은 식)
+float uwDensityAt(float depth) {
+  return 1.5174 / mix(110.0, 60.0, smoothstep(20.0, 100.0, depth));
 }
-vec3 uwFog(vec3 col, float dist, float viewY) {
-  float f = 1.0 - exp(-pow(dist * uUwFogDensity, 2.0));
-  return mix(col, uwFogDir(viewY), clamp(f, 0.0, 1.0));
+// 위: 밝은 청록(태양 쪽 더 밝게) → 수평 → 아래: 깊은 남색(바닥이 안 보이는 깊은 바다면 더 어둡게)
+vec3 uwFogDir(vec3 dir) {
+  vec3 down = uUwFogDown * (1.0 - 0.45 * uUwDeep);
+  vec3 c = dir.y >= 0.0
+    ? mix(uUwFogColor, uUwFogUp, smoothstep(0.0, 0.9, dir.y))
+    : mix(uUwFogColor, down, smoothstep(0.0, 0.75, -dir.y));
+  float s = pow(max(dot(dir, uSunDir), 0.0), 6.0) * smoothstep(-0.2, 0.6, dir.y);
+  return c * (1.0 + 0.45 * s * uUwSun);
+}
+// 거리 + 높이 안개: 시선 경로의 평균 깊이로 밀도를 정한다(깊은 곳을 지나는 시선일수록 진함)
+vec3 uwFog(vec3 col, vec3 fragPos) {
+  vec3 d = fragPos - cameraPosition;
+  float dist = length(d);
+  vec3 dir = d / max(dist, 1e-3);
+  float k = uwDensityAt(max(0.0, -0.5 * (cameraPosition.y + fragPos.y)));
+  float f = 1.0 - exp(-pow(dist * k, 2.0));
+  return mix(col, uwFogDir(dir), clamp(f, 0.0, 1.0));
 }
 `;
 
-/** 수면 위/수중 안개를 uUnderwater로 블렌드 */
+/** 수면 위/수중 안개를 uUnderwater로 블렌드(uSunDir은 사용처에서 선언) */
 export const sceneFogGlsl = /* glsl */ `
 uniform vec3 uFogColor;
 uniform float uFogDensity;
@@ -88,11 +109,10 @@ uniform vec3 uUwFogColor;
 uniform float uUwFogDensity;
 uniform float uUnderwater;
 ${uwFogFnGlsl}
-vec3 sceneFog(vec3 col, float dist, float viewY) {
+vec3 sceneFog(vec3 col, vec3 fragPos) {
+  float dist = length(fragPos - cameraPosition);
   float fa = 1.0 - exp(-pow(dist * uFogDensity, 2.0));
-  float fu = 1.0 - exp(-pow(dist * uUwFogDensity, 2.0));
   vec3 above = mix(col, uFogColor, clamp(fa, 0.0, 1.0));
-  vec3 below = mix(col, uwFogDir(viewY), clamp(fu, 0.0, 1.0));
-  return mix(above, below, uUnderwater);
+  return mix(above, uwFog(col, fragPos), uUnderwater);
 }
 `;

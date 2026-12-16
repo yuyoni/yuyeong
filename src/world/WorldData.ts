@@ -42,7 +42,8 @@ export const decodeCoast = (r: number): number => (r - 128) / 2;
 
 /** 바다 깊이 → 게임 y (해안 완만화 포함) */
 export function seaFloorY(depthM: number, coastUnits: number): number {
-  let y = -(8 + 160 * (1 - Math.exp(-depthM / 1800)));
+  // 최대 약 −116(대륙붕 밖에서도 바닥이 가시거리 근처에 남게). HUD 수심은 depthM 그대로
+  let y = -(6 + 110 * (1 - Math.exp(-depthM / 2200)));
   if (coastUnits < 60) y = -1.5 + (y + 1.5) * smoothstep(0, 60, coastUnits);
   return y;
 }

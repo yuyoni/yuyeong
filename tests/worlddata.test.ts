@@ -115,11 +115,13 @@ describe('WorldData', () => {
   });
 
   it('해저 높이 매핑(04 문서 4.3)', () => {
-    expect(seaFloorY(0, 100)).toBeCloseTo(-8, 5);
-    expect(seaFloorY(200, 100)).toBeCloseTo(-24.8, 0);
-    expect(seaFloorY(1000, 100)).toBeCloseTo(-78, -1);
-    expect(seaFloorY(4000, 100)).toBeCloseTo(-150, -1);
-    expect(seaFloorY(11000, 100)).toBeCloseTo(-168, 0);
+    expect(seaFloorY(0, 100)).toBeCloseTo(-6, 5);
+    expect(seaFloorY(200, 100)).toBeCloseTo(-15.56, 1);
+    expect(seaFloorY(1000, 100)).toBeCloseTo(-46.2, 0);
+    expect(seaFloorY(4000, 100)).toBeCloseTo(-98.1, 0);
+    expect(seaFloorY(11000, 100)).toBeCloseTo(-115.3, 0);
+    // 어떤 수심에서도 −116보다 깊지 않다
+    expect(seaFloorY(1e6, 100)).toBeGreaterThan(-116.01);
     expect(seaFloorY(200, 0)).toBeCloseTo(-1.5, 5);
   });
 });

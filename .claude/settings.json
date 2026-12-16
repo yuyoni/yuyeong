@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(node shot.mjs k.json)",
+      "Bash(node montage.mjs ../shots/k-m.png ../shots/k-e.png ../shots/k-s.png ../shots/k-w.png)"
+    ]
+  }
+}

@@ -220,7 +220,7 @@ float shoreStrength(vec2 xz, float maxH) {
 // 해안선 근처 바닥 높이(04 문서 4.3과 같은 식, 노이즈 제외)
 float shoreFloorY(float c, float depthM) {
   if (c < 0.0) return min(45.0, -1.5 + (-c / 43.9453125) * 7.0);
-  float y = -(8.0 + 160.0 * (1.0 - exp(-depthM / 1800.0)));
+  float y = -(6.0 + 110.0 * (1.0 - exp(-depthM / 2200.0)));
   if (c < 60.0) y = -1.5 + (y + 1.5) * smoothstep(0.0, 60.0, c);
   return y;
 }

@@ -91,12 +91,17 @@ void main() {
     col = mix(c0, c1, smoothstep(15.0, 60.0, d));
     col = mix(col, c2, smoothstep(150.0, 600.0, d));
     col = mix(col, c3, smoothstep(1500.0, 3000.0, d));
-    col *= 0.85 + 0.3 * n;
-    // 모래 물결: 줄무늬 + 노이즈로 휜 sin 패턴(얕은 곳만)
-    float ripple = sin(p.x * 0.9 + p.y * 0.35 + vnoise(p * 0.2) * 6.0);
-    float rippleAmt = (1.0 - smoothstep(20.0, 80.0, d)) * (1.0 - smoothstep(40.0, 200.0, dist));
-    N = normalize(N + vec3(cos(p.x * 0.9 + p.y * 0.35) * 0.25, 0.0, 0.1) * rippleAmt);
-    col *= 1.0 + ripple * 0.05 * rippleAmt;
+    // 저주파 밝고 어두운 패치(모래·자갈·해초 그늘처럼)
+    float patchN = fbm3(p * 0.012);
+    col *= 0.72 + 0.5 * smoothstep(0.25, 0.75, patchN) + 0.15 * (n - 0.5);
+    // 모래 물결: 노이즈로 휜 줄무늬 2방향 노멀(얕은 곳, 가까운 곳)
+    float warp = vnoise(p * 0.2) * 6.0;
+    float ph1 = p.x * 0.9 + p.y * 0.35 + warp;
+    float ph2 = p.x * -0.3 + p.y * 1.3 + warp * 0.7;
+    float rippleAmt = (1.0 - smoothstep(20.0, 80.0, d)) * (1.0 - smoothstep(40.0, 160.0, dist));
+    vec2 slope = vec2(0.9, 0.35) * cos(ph1) * 0.55 + vec2(-0.3, 1.3) * cos(ph2) * 0.18;
+    N = normalize(N + vec3(slope.x, 0.0, slope.y) * rippleAmt);
+    col *= 1.0 + (sin(ph1) * 0.07 + sin(ph2) * 0.03) * rippleAmt;
   }
 
   // 조명: 태양 램버트 + 하늘/지면 반구광
@@ -108,19 +113,21 @@ void main() {
   float under = max(0.0, -vWorld.y);
   float wet = step(0.0, -vWorld.y) * (land ? 0.0 : 1.0);
   // 깊이 감광은 팔레트 공식(1 → 0.38, 0~150m)으로, 물이 산란한 빛(수중 안개색)을 바닥 조명 하한으로 더한다
-  light *= mix(1.0, mix(1.0, 0.38, smoothstep(0.0, 150.0, under)), wet);
-  light += uUwFogColor * 1.6 * wet;
+  light *= mix(1.0, mix(1.15, 0.45, smoothstep(0.0, 120.0, under)), wet);
+  // 산란광은 무채색(밝기만) → 모래는 수중에서도 따뜻한 베이지, 청록 틴트는 거리 안개가 맡는다
+  float scatter = dot(uUwFogColor, vec3(0.299, 0.587, 0.114));
+  light += vec3(scatter) * 2.4 * wet;
 
-  // 코스틱(5절): 지리 좌표 기반, 얕을수록 강함
+  // 코스틱(5절): 지리 좌표 기반, 얕을수록 강함(깊이 0~25에서 확실히 보이게, 감쇠 35)
   if (!land) {
     float c = caustics(p * 0.35, uTime);
-    light += uSunColor * c * uCaustics * sunAmt * exp(-under / 25.0) * 0.9;
+    light += uSunColor * c * uCaustics * sunAmt * exp(-under / 35.0) * 1.3;
   }
 
   col *= light;
-  // 물의 산란 베일: 깊을수록 바닥이 검게 꺼지지 않고 남색으로 들뜬다(무늬 대비는 유지)
-  col += uUwFogColor * wet * (0.35 + 0.45 * smoothstep(10.0, 150.0, under));
-  col = sceneFog(col, dist, (vWorld.y - cameraPosition.y) / max(dist, 1e-3));
+  // 깊은 곳(30m~)에서만 약한 물빛 베일: 바닥이 검게 꺼지지 않게
+  col += uUwFogColor * wet * 0.4 * smoothstep(30.0, 120.0, under);
+  col = sceneFog(col, vWorld);
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -141,6 +148,10 @@ export function createSeabedMaterial(far = false): ShaderMaterial {
       uFogDensity: shared.uFogDensity,
       uUwFogColor: shared.uUwFogColor,
       uUwFogDensity: shared.uUwFogDensity,
+      uUwFogUp: shared.uUwFogUp,
+      uUwFogDown: shared.uUwFogDown,
+      uUwDeep: shared.uUwDeep,
+      uUwSun: shared.uUwSun,
       uUnderwater: shared.uUnderwater,
       uCaustics: shared.uCaustics,
       uSetPhase: shared.uSetPhase,

@@ -33,6 +33,8 @@ export interface Hud {
   region: RegionInfo;
   cruising: boolean;
   underwater: boolean;
+  /** 수중인데 아래 해저까지 거리가 가시거리보다 멂("수심이 깊어 바닥이 보이지 않아요") */
+  noFloor: boolean;
 }
 
 export interface Panels {
@@ -115,6 +117,7 @@ export const useGame = create<GameState>()(
       region: OPEN_SEA,
       cruising: false,
       underwater: false,
+      noFloor: false,
     },
     panels: { map: false, passport: false, settings: false, chat: false },
     toasts: [],

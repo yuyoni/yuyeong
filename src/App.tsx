@@ -17,9 +17,11 @@ import { audio } from '@/src/audio/AudioEngine';
 import { weatherState } from '@/src/weather/weatherState';
 import { remotePeers } from '@/src/net/peerRegistry';
 import { shared } from '@/src/game/shaders/uniforms';
+import { decorStats } from '@/src/game/terrain/SeabedDecor';
 import { MobileControls } from '@/src/ui/MobileControls';
 import { TopRightBar } from '@/src/ui/TopRightBar';
 import { WeatherChip } from '@/src/ui/WeatherChip';
+import { DeepCaption } from '@/src/ui/DeepCaption';
 import { wantsTouchUi } from '@/src/input/touch';
 import { DebugOverlay } from '@/src/ui/DebugOverlay';
 import { Toasts } from '@/src/ui/Toasts';
@@ -61,13 +63,15 @@ async function diveNow(view: DebugView | null) {
   const random = useGame.getState().spawnId === RANDOM_ID;
   const spawn = random ? await resolveRandomSpawn() : useGame.getState().spawn;
   await engine.world.preload(spawn, 1, (d, t) => useGame.getState().setLoadProgress(d / t));
-  const sea = engine.world.findNearestSea(spawn.lon, spawn.lat);
+  // 디버그 시각 검증은 해안 가까운 얕은 바다도 그대로 쓴다(기본은 해안에서 1.5px 이상)
+  const sea = engine.world.findNearestSea(spawn.lon, spawn.lat, view ? 0.3 : 1.5);
   placeAt(sea);
   // 디버그 시각 검증: 깊이·카메라 피치·시각 고정
   if (view) {
     if (view.time !== null) debugState.timeOverride = view.time;
     debugState.holdDepth = view.depth;
     if (view.pitchDeg !== null) input.pitch = camPitchFromDeg(view.pitchDeg);
+    if (view.yawDeg !== null) input.yaw = (view.yawDeg * Math.PI) / 180;
   }
   // 입력 허용은 panelControl이 screen/panels를 보고 켠다
   useGame.getState().setScreen('playing');
@@ -89,7 +93,7 @@ function Game() {
   useEffect(() => {
     if (debug) {
       // 디버그 전용 콘솔 핸들(자동 검증용)
-      (window as unknown as Record<string, unknown>).__yy = { player, engine, input, useGame, useSettings, useQuality, usePassport, cameraState, underwaterState, audio, weatherState, remotePeers, shared };
+      (window as unknown as Record<string, unknown>).__yy = { player, engine, input, useGame, useSettings, useQuality, usePassport, cameraState, underwaterState, audio, weatherState, remotePeers, shared, decorStats };
     }
   }, [debug]);
 
@@ -180,6 +184,7 @@ function Game() {
         <div className={`pointer-events-none fixed left-5 z-10 ${debug ? 'top-40' : 'top-5'}`}>
           {/* 위치 패널(Phase 8)이 이 위에 들어간다 */}
           <WeatherChip />
+          <DeepCaption />
         </div>
       )}
       {screen === 'playing' && (
