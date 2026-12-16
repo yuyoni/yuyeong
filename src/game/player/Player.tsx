@@ -5,6 +5,8 @@ import { controls } from '@/src/input/state';
 import { debugState } from '@/src/lib/debug';
 import { damp, dampAngle } from '@/src/lib/math';
 import { useGame } from '@/src/store/game';
+import { useSettings } from '@/src/store/settings';
+import { weatherState } from '@/src/weather/weatherState';
 import { engine, maybeRebase } from '@/src/game/engine';
 import { ORDER, registerSystem } from '@/src/game/systems';
 import { EmoteFx } from '@/src/game/fx/EmoteFx';
@@ -41,6 +43,14 @@ export function Player() {
           return;
         }
         player.speedMul = debugState.speedMul;
+        // 표류 입력: 현재 날씨(목표로 90초 블렌드 + damp된 값이라 날씨 전환 때 표류도 같이 천천히 바뀐다)
+        const w = weatherState.current;
+        const di = player.driftIn;
+        di.wind = w.wind;
+        di.windDir = w.windDir;
+        di.waveDir = w.waveDir;
+        di.period = w.period;
+        player.driftEnabled = useSettings.getState().drift && debugState.holdDepth === null;
         player.update(dt, controls, engine.world, engine.waveHeightAt);
         // 디버그 ?depth=: 깊이 고정(시각 검증용)
         const hold = debugState.holdDepth;

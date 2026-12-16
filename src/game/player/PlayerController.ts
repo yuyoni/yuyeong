@@ -3,7 +3,8 @@
  * 입력 → 목표 속도 → 관성 → 적분 → 충돌(수면/해저/육지/극지) → 지리 좌표.
  */
 import { ACCEL, CRUISE, LAT_LIMIT, PLAYER, SPEED } from '@/src/lib/constants';
-import { damp } from '@/src/lib/math';
+import { damp, dampAngle } from '@/src/lib/math';
+import { DRIFT, computeDrift, driftApply, driftNoise, yawToward, type DriftInput } from './drift';
 import { type Geo, DEG, geoToLocal, localToGeo } from '@/src/world/geo';
 import { createSample, type WorldSample } from '@/src/world/WorldData';
 import type { ControlFrame } from '@/src/input/state';
@@ -57,6 +58,15 @@ export class PlayerController {
   /** 진행 방향 yaw(아바타용) */
   heading = 0;
   speedMul = 1;
+  /** 바람 표류(drift.ts): 날씨는 매 프레임 외부(Player.tsx)에서 채운다 */
+  readonly driftIn: DriftInput = { wind: 0, windDir: 0, waveDir: 0, period: 6, eta: 0, depth: 0, coastUnits: 0, noiseDir: 0, noiseStr: 0 };
+  driftEnabled = true;
+  /** 이번 프레임 실제 적용된 표류 속도(u/s, 수평) */
+  readonly drift = { x: 0, z: 0, speed: 0 };
+  /** 입력 없이 표류한 연속 시간(초): 캡션용 */
+  driftIdleSec = 0;
+  private time = 0;
+  private readonly noise = { dir: 0, str: 0 };
   private wasUnder = false;
   private wasCruising = false;
   /** 직전 프레임의 수면 기준 y(파도 추적용) */
@@ -204,10 +214,31 @@ export class PlayerController {
       this.onEvent('jump');
     }
 
+    // ── 바람 표류: 속도(v)와 별개의 변위라 영법 판정·진행 방향에 섞이지 않는다 ──
+    this.time += dt;
+    const apply = this.airborne ? 0 : driftApply(this.driftEnabled, hasInput, this.cruising);
+    const d = this.drift;
+    if (apply > 0) {
+      const di = this.driftIn;
+      driftNoise(this.geo.lon, this.geo.lat, this.time, this.noise);
+      di.noiseDir = this.noise.dir;
+      di.noiseStr = this.noise.str;
+      di.eta = this.waveH;
+      di.depth = this.depth;
+      di.coastUnits = this.sample.coastUnits;
+      computeDrift(di, d);
+      d.x *= apply;
+      d.z *= apply;
+      d.speed *= apply;
+    } else {
+      d.x = d.z = d.speed = 0;
+    }
+    this.driftIdleSec = !hasInput && d.speed > DRIFT.captionMinSpeed ? this.driftIdleSec + dt : 0;
+
     // ── 적분 ──
-    p.x += v.x * dt;
+    p.x += (v.x + d.x) * dt;
     p.y += v.y * dt;
-    p.z += v.z * dt;
+    p.z += (v.z + d.z) * dt;
 
     // ── 극지 ──
     localToGeo(p.x, p.z, this.origin(), this.geo);
@@ -307,6 +338,8 @@ export class PlayerController {
     this.speed = Math.hypot(v.x, v.y, v.z);
     const hs = Math.hypot(v.x, v.z);
     if (hs > 0.3) this.heading = Math.atan2(-v.x, -v.z);
+    // 입력 없이 표류 중이면 몸이 약 4초에 걸쳐 바람 불어가는 쪽으로 돌아간다(둥둥 떠 있는 느낌)
+    else if (!hasInput && d.speed > 0.05) this.heading = dampAngle(this.heading, yawToward(Math.atan2(-d.z, d.x)), DRIFT.yawLambda, dt);
     if (this.cruising) this.stroke = Stroke.Cruise;
     else if (under) this.stroke = this.speed > 0.5 ? Stroke.Dive : Stroke.Float;
     else this.stroke = this.speed > 0.5 ? Stroke.Freestyle : Stroke.Tread;

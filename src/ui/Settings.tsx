@@ -111,6 +111,7 @@ export function Settings() {
             <>
               <Slider label="마우스 감도" min={1} max={100} value={s.mouseSens} onChange={(v) => s.set({ mouseSens: v })} />
               <Toggle label="Y축 반전" hint="위아래 시점 회전 방향을 뒤집어요" checked={s.invertY} onChange={(v) => s.set({ invertY: v })} />
+              <Toggle label="바람에 떠밀리기" hint="가만히 있으면 바람이 불어가는 쪽으로 천천히 떠밀려요" checked={s.drift} onChange={(v) => s.set({ drift: v })} />
             </>
           )}
           {tab === 'sky' && (

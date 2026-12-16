@@ -20,6 +20,8 @@ export interface Settings {
   reduceMotion: boolean;
   /** ASMR 파도 모드(해안 파도 레이어 확장, 해안 +3dB, 바람 −6dB) */
   asmr: boolean;
+  /** 바람에 떠밀리기(표류) */
+  drift: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -33,6 +35,7 @@ export const DEFAULT_SETTINGS: Settings = {
   weather: 'auto',
   reduceMotion: false,
   asmr: true,
+  drift: true,
 };
 
 const GRAPHICS: GraphicsSetting[] = ['auto', 'low', 'medium', 'high'];
@@ -60,6 +63,7 @@ export function sanitizeSettings(raw: unknown): Settings {
   bool('invertY');
   bool('reduceMotion');
   bool('asmr');
+  bool('drift');
   return s;
 }
 
