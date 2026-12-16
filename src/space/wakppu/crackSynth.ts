@@ -1,0 +1,199 @@
+/**
+ * 왁뿌 껍질 소리를 샘플 단위로 직접 그린다(순수, 테스트 대상). 결과는 −1..1 Float32Array.
+ * 노이즈를 좁은 필터에 통과시키면 딸깍이 뭉개져 물소리(찰박)처럼 들려서, 파형을 직접 만든다.
+ *  - snap  "빠삭!": 1~3ms 날카로운 "빠"(미분 노이즈 + 3~5kHz 짧은 공명) + 8ms 뒤 마른 "삭"(고역 쉬익, 25ms)
+ *  - crackle "빠자작": 0.15~0.5초 동안 아주 짧은(0.3~1.5ms) 딸깍 수십 개 + 굵은 금 2~4개, 앞쪽이 촘촘
+ *  - crunch "뽀드득"(눈 밟는 소리): 1~4ms 알갱이 수백 개(1.2~5kHz 공명)를 2~3덩어리(뽀-드-득)로 밀도 있게
+ * 물기(저역 출렁임) 없이 마른 소리만 낸다.
+ */
+
+export type CrackVoice = 'snap' | 'crackle' | 'crunch';
+
+/** 첫 미분(고역 강조): 연속 노이즈 차이 */
+function hiNoise(rng: () => number, prev: { v: number }): number {
+  const n = rng() * 2 - 1;
+  const d = n - prev.v;
+  prev.v = n;
+  return d * 0.5;
+}
+
+/** 마지막에 최댓값을 peak로 맞춘다 */
+function normalize(out: Float32Array, peak: number): Float32Array {
+  let m = 0;
+  for (let i = 0; i < out.length; i++) m = Math.max(m, Math.abs(out[i]));
+  if (m > 0) {
+    const k = peak / m;
+    for (let i = 0; i < out.length; i++) out[i] *= k;
+  }
+  return out;
+}
+
+/** 공명 알갱이 하나를 out[start..]에 더한다(2극 공진기 + 노이즈 자극, 지수 감쇠) */
+function grain(out: Float32Array, sr: number, start: number, lenSec: number, freq: number, bw: number, amp: number, rng: () => number): void {
+  const len = Math.max(4, Math.floor(lenSec * sr));
+  const r = Math.exp((-Math.PI * bw) / sr);
+  const a1 = 2 * r * Math.cos((2 * Math.PI * freq) / sr);
+  const a2 = -r * r;
+  let y1 = 0;
+  let y2 = 0;
+  const tau = len / 3;
+  // 공진기 이득 보정(대역폭이 좁을수록 커지므로)
+  const g = (1 - r) * 2;
+  // 자극도 미분 노이즈(저역이 없어 마른 소리)
+  const prev = { v: 0 };
+  for (let i = 0; i < len && start + i < out.length; i++) {
+    const x = hiNoise(rng, prev) * 2 * Math.exp(-i / tau);
+    const y = g * x + a1 * y1 + a2 * y2;
+    y2 = y1;
+    y1 = y;
+    out[start + i] += y * amp;
+  }
+}
+
+/** 아주 짧은 딸깍(마른 소리): 미분 노이즈를 0.3~1.5ms 동안 지수 감쇠 */
+function tick(out: Float32Array, sr: number, start: number, lenSec: number, amp: number, rng: () => number): void {
+  const len = Math.max(3, Math.floor(lenSec * sr));
+  const prev = { v: 0 };
+  const tau = len / 2.5;
+  for (let i = 0; i < len && start + i < out.length; i++) out[start + i] += hiNoise(rng, prev) * Math.exp(-i / tau) * amp;
+}
+
+/** 빠삭! */
+function snap(sr: number, k: number, rng: () => number): Float32Array {
+  const out = new Float32Array(Math.floor(sr * (0.07 + 0.04 * k)));
+  const prev = { v: 0 };
+  // 빠: 처음 2~3ms 강한 미분 노이즈 + 짧은 공명 "딱"
+  const f = 2800 + rng() * 1600;
+  for (let i = 0; i < out.length; i++) {
+    const t = i / sr;
+    const e = Math.exp(-t / 0.0022);
+    out[i] += hiNoise(rng, prev) * e * 1.4;
+    out[i] += Math.sin(2 * Math.PI * f * t) * Math.exp(-t / 0.004) * 0.45;
+  }
+  // 바로 뒤 잔금 3~6개(0~10ms): "빠" 를 거칠게
+  const n = 3 + Math.floor(rng() * 4);
+  for (let j = 0; j < n; j++) tick(out, sr, Math.floor(sr * rng() * 0.01), 0.0004 + rng() * 0.0008, 0.5 + rng() * 0.5, rng);
+  // 삭: 8~14ms 뒤 마른 쉬익(두 번 미분 = 더 고역), 2ms 어택 · 20~30ms 감쇠
+  const s0 = 0.008 + rng() * 0.006;
+  const sDec = 0.018 + 0.012 * k;
+  const p2 = { v: 0 };
+  let last = 0;
+  for (let i = Math.floor(s0 * sr); i < out.length; i++) {
+    const t = i / sr - s0;
+    const env = Math.min(1, t / 0.002) * Math.exp(-t / sDec);
+    const h = hiNoise(rng, p2);
+    const hh = h - last;
+    last = h;
+    out[i] += hh * env * 0.55;
+  }
+  return normalize(out, 1);
+}
+
+/** 빠자작 */
+function crackle(sr: number, k: number, rng: () => number): Float32Array {
+  const span = 0.15 + 0.35 * k;
+  const out = new Float32Array(Math.floor(sr * (span + 0.03)));
+  // 작은 딸깍: 포아송, 앞쪽이 촘촘(밀도가 지수로 줄어든다)
+  const rate0 = 260 + 340 * k;
+  let t = 0;
+  while (t < span) {
+    const dens = rate0 * Math.exp(-t / (span * 0.45)) + 25;
+    t += -Math.log(1 - rng() * 0.999) / dens;
+    if (t >= span) break;
+    // 세기는 꼬리가 긴 분포(가끔 큰 딸깍)
+    const a = Math.pow(rng(), 2.2) * (1 - (t / span) * 0.5);
+    tick(out, sr, Math.floor(t * sr), 0.0003 + rng() * 0.0012, a, rng);
+  }
+  // 굵은 금 2~4개: 공명 있는 큰 딱(1.5~3.5kHz)
+  const big = 2 + Math.floor(rng() * (2 + 2 * k));
+  for (let j = 0; j < big; j++) {
+    const at = Math.floor(sr * span * Math.pow(rng(), 1.6) * 0.8);
+    tick(out, sr, at, 0.0015, 1.3, rng);
+    grain(out, sr, at, 0.007 + rng() * 0.006, 1500 + rng() * 2000, 500, 1.2, rng);
+  }
+  return normalize(out, 1);
+}
+
+/** 뽀드득(눈 밟는 소리) */
+function crunch(sr: number, k: number, rng: () => number): Float32Array {
+  const dur = 0.13 + 0.12 * k;
+  const out = new Float32Array(Math.floor(sr * (dur + 0.02)));
+  // 2~3덩어리(뽀-드-득): 덩어리마다 짧게 커졌다 줄어드는 밀도
+  const parts = 2 + (rng() < 0.6 ? 1 : 0);
+  const starts: number[] = [];
+  for (let p = 0; p < parts; p++) starts.push((p / parts) * dur + rng() * 0.012);
+  const plen = dur / parts;
+  for (let p = 0; p < parts; p++) {
+    const s0 = starts[p];
+    const peakRate = (900 + 900 * k) * (p === 0 ? 1.1 : 0.85);
+    const loud = p === 0 ? 1 : 0.75 + rng() * 0.2;
+    let t = 0;
+    while (t < plen) {
+      // 밀도 봉우리: 앞 25%에서 최대
+      const x = t / plen;
+      const env = x < 0.25 ? x / 0.25 : Math.exp(-(x - 0.25) * 3.2);
+      const dens = peakRate * env + 40;
+      t += -Math.log(1 - rng() * 0.999) / dens;
+      if (t >= plen) break;
+      const at = Math.floor((s0 + t) * sr);
+      const a = (0.25 + Math.pow(rng(), 1.5) * 0.75) * loud * (0.4 + env * 0.6);
+      // 얼음 알갱이: 대부분 1.2~5kHz 공명, 가끔 마른 딸깍
+      if (rng() < 0.75) grain(out, sr, at, 0.001 + rng() * 0.003, 1500 + rng() * 3800, 700 + rng() * 900, a, rng);
+      else tick(out, sr, at, 0.0004 + rng() * 0.0008, a * 0.8, rng);
+    }
+  }
+  return normalize(out, 1);
+}
+
+export function renderCrack(voice: CrackVoice, intensity: number, sampleRate: number, rng: () => number): Float32Array {
+  const k = Math.max(0, Math.min(1, intensity));
+  if (voice === 'snap') return snap(sampleRate, k, rng);
+  if (voice === 'crackle') return crackle(sampleRate, k, rng);
+  return crunch(sampleRate, k, rng);
+}
+
+/** 한 번의 소리 = 여러 목소리를 겹친다 */
+export interface CrackLayer {
+  voice: CrackVoice;
+  intensity: number;
+  /** 시작 지연(초) */
+  delay: number;
+  /** 0..1 */
+  vol: number;
+}
+
+/**
+ * 상황별 소리 구성(순수).
+ *  - step: 뽀드득이 기본, 60%는 빠삭이 섞이고, 빨리 걸을수록 빠자작 꼬리가 붙는다
+ *  - big(점프 착지·내려앉기): 빠삭! + 빠자작 + 뽀드득
+ *  - snap(커다란 왁뿌볼에 금): 빠삭! + 짧은 빠자작
+ *  - pop(왁뿌볼 와장창): 빠삭! + 긴 빠자작
+ */
+export function crackPlan(kind: 'step' | 'big' | 'snap' | 'pop', loud: number, rng: () => number): CrackLayer[] {
+  const v = Math.max(0, Math.min(1, loud));
+  switch (kind) {
+    case 'step': {
+      const out: CrackLayer[] = [{ voice: 'crunch', intensity: 0.3 + v * 0.6, delay: 0, vol: 0.55 + v * 0.35 }];
+      if (rng() < 0.6 || v > 0.6) out.push({ voice: 'snap', intensity: v, delay: rng() * 0.03, vol: 0.35 + v * 0.45 });
+      if (v > 0.4 && rng() < 0.5 + v * 0.4) out.push({ voice: 'crackle', intensity: v * 0.6, delay: 0.02 + rng() * 0.03, vol: 0.3 + v * 0.3 });
+      return out;
+    }
+    case 'big':
+      return [
+        { voice: 'snap', intensity: 1, delay: 0, vol: 1 },
+        { voice: 'crackle', intensity: 0.85 + v * 0.15, delay: 0.012, vol: 0.85 },
+        { voice: 'crunch', intensity: 1, delay: 0.03, vol: 0.6 },
+      ];
+    case 'snap':
+      return [
+        { voice: 'snap', intensity: 0.7 + v * 0.3, delay: 0, vol: 0.95 },
+        { voice: 'crackle', intensity: 0.35, delay: 0.015, vol: 0.45 },
+      ];
+    case 'pop':
+      return [
+        { voice: 'snap', intensity: 1, delay: 0, vol: 1 },
+        { voice: 'crackle', intensity: 1, delay: 0.01, vol: 1 },
+        { voice: 'snap', intensity: 0.8, delay: 0.09 + rng() * 0.05, vol: 0.7 },
+      ];
+  }
+}
