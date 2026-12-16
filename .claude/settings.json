@@ -4,7 +4,8 @@
       "Bash(node shot.mjs k.json)",
       "Bash(node montage.mjs ../shots/k-m.png ../shots/k-e.png ../shots/k-s.png ../shots/k-w.png)",
       "Bash(node montage.mjs ../shots/c-m.png ../shots/c-full.png ../shots/c-near.png)",
-      "Bash(node shot.mjs c.json)"
+      "Bash(node shot.mjs c.json)",
+      "Bash(grep -v \"^\\\\s*$\")"
     ]
   }
 }
