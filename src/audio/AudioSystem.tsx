@@ -1,10 +1,10 @@
 'use client';
 /** 오디오 연동: 게임 상태 → params.ts → AudioEngine (20Hz), 이벤트 효과음, 볼륨, 탭 숨김 시 일시정지 */
 import { useEffect } from 'react';
+import { Vector3 } from 'three';
 import { ORDER, registerSystem } from '@/src/game/systems';
 import { useSettings } from '@/src/store/settings';
 import { player, playerFx, onLocalEmote, onPlayerEvent } from '@/src/game/player/playerState';
-import { Stroke } from '@/src/game/player/PlayerController';
 import { underwaterState } from '@/src/game/underwater/underwaterState';
 import { cameraState } from '@/src/game/player/CameraRig';
 import { skyState } from '@/src/game/sky/skyState';
@@ -18,6 +18,10 @@ import { shared } from '@/src/game/shaders/uniforms';
 import { engine } from '@/src/game/engine';
 import { input as controlInput } from '@/src/input/state';
 import { ASMR, coastPan } from './asmrParams';
+import { controls } from '@/src/input/state';
+import { swimEventsBetween, isSurfaceEvent, type SwimEvent } from './swim/events';
+import { SWIM_AUDIO, lappingActive, swimIntensity } from './swim/swimParams';
+import type { SwimFrame } from './swim/SwimAudio';
 
 export function AudioSystem() {
   useEffect(() => {
@@ -38,18 +42,62 @@ export function AudioSystem() {
     const shoreAhead = new ShoreBreakDetector();
     const grad = { x: 0, z: 0 };
     let acc = 0;
-    let lastHalf = -1;
+    // 헤엄 이벤트: 애니메이션 위상(직전 프레임 → 이번 프레임)이 지난 슬롯(swim/events.ts)
+    let lastStroke: number = -1;
+    let lastPhase = 0;
+    const events: SwimEvent[] = [];
+    const frame: SwimFrame = { underT: 0, speed: 0, cruising: false, fast: false, asmr: true, intensity: 1 };
+    let nextExhale = 2;
+    let nextLap = 3;
+    const fwd = new Vector3();
 
-    const offSys = registerSystem(ORDER.audio, (dt) => {
-      // 손젓기: 수면 자유형일 때 팔마다(사이클의 0, 0.5)
-      if (player.stroke === Stroke.Freestyle && player.depth < 0.8) {
-        const half = Math.floor(playerFx.strokePhase * 2);
-        if (half !== lastHalf && lastHalf !== -1) audio.stroke();
-        lastHalf = half;
-      } else lastHalf = -1;
+    const offSys = registerSystem(ORDER.audio, (dt, state) => {
+      const phase = playerFx.strokePhase;
+      const stroke = player.stroke;
+      if (stroke === lastStroke) {
+        swimEventsBetween(stroke, lastPhase, phase, playerFx.strokeCount, events);
+        if (events.length > 0) {
+          const fast = controls.fast && !player.cruising;
+          const k = swimIntensity(player.speed, fast);
+          const under = underwaterState.blend > 0.5;
+          for (const e of events) {
+            // 수면 위/아래와 맞지 않는 세트의 이벤트는 건너뛴다(경계 크로스페이드는 SwimAudio가)
+            if (isSurfaceEvent(e.type) === under && player.depth > 0.3) continue;
+            audio.swimEvent(e, k, fast);
+          }
+        }
+      }
+      lastStroke = stroke;
+      lastPhase = phase;
+
+      // 수중 기포 "보글보글"(3~5초마다), 표류 정지 중 찰랑임(4~7초마다)
+      const uw = underwaterState.blend;
+      if (uw > 0.6) {
+        nextExhale -= dt;
+        if (nextExhale <= 0) {
+          nextExhale = SWIM_AUDIO.exhaleMin + Math.random() * (SWIM_AUDIO.exhaleMax - SWIM_AUDIO.exhaleMin);
+          audio.swim?.exhale();
+        }
+      }
+      if (lappingActive(player.speed, uw, player.cruising) && player.depth < 1) {
+        nextLap -= dt;
+        if (nextLap <= 0) {
+          nextLap = SWIM_AUDIO.lapMin + Math.random() * (SWIM_AUDIO.lapMax - SWIM_AUDIO.lapMin);
+          if (audio.running) audio.swim?.lap();
+        }
+      }
 
       acc += dt;
       if (acc < 0.05) return;
+      frame.underT = uw;
+      frame.speed = player.speed;
+      frame.cruising = player.cruising;
+      frame.fast = controls.fast;
+      frame.asmr = useSettings.getState().asmr;
+      audio.swimUpdate(acc, frame);
+      const cam = state.camera;
+      cam.getWorldDirection(fwd);
+      audio.setListener(cam.position.x, cam.position.y, cam.position.z, fwd.x, fwd.y, fwd.z);
       const step = acc;
       acc = 0;
       const w = weatherState.current;

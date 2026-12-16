@@ -1,14 +1,18 @@
 /**
  * Web Audio 합성 엔진(05 문서 9절). 파일 0개.
  *
- *  surfaceBus(파도·해안 쇄파·ASMR 해안 보이스·바람·빗소리) ─┐
+ *  surfaceBus(파도·해안 쇄파·ASMR 해안 보이스·바람·빗소리) ─▶ surfaceDuck(헤엄 이벤트 때 −3dB 150ms) ─┐
  *  underwaterBus(먹먹한 앰비언스·거품·수중 빗소리) ┼─▶ ambientGain ─┐
- *  sfxBus(첨벙·손젓기·천둥·호흡) ─────────────────▶ sfxGain ──────┼─▶ masterLowpass ─▶ masterGain ─▶ compressor ─▶ out
+ *  sfxBus(첨벙·헤엄 ASMR(swim/)·천둥·호흡) ────────▶ sfxGain ──────┼─▶ masterLowpass ─▶ masterGain ─▶ compressor ─▶ out
  */
 import { makeNoiseBuffers, type NoiseBuffers } from './noise';
 import type { AudioParams } from './params';
 import { ShoreAsmr } from './shoreAsmr';
 import { WaveScheduler, asmrMix, type AsmrMix } from './asmrParams';
+import { BASE_PATH } from '@/src/lib/constants';
+import { SwimAudio, type SwimFrame } from './swim/SwimAudio';
+import { SWIM_AUDIO, dbToGain, parseSwimManifest, type SwimSampleKey } from './swim/swimParams';
+import type { SwimEvent } from './swim/events';
 
 const TC = 0.15;
 
@@ -22,6 +26,11 @@ export class AudioEngine {
   private sfx!: GainNode;
   private surface!: GainNode;
   private under!: GainNode;
+  private surfaceDuck!: GainNode;
+  /** 내 헤엄 소리(swim/SwimAudio.ts) */
+  swim: SwimAudio | null = null;
+  private remoteSwims = new Set<SwimAudio>();
+  private swimSamples: Partial<Record<SwimSampleKey, AudioBuffer[]>> = {};
   // 레이어
   private waveGain!: GainNode;
   private waveLp: BiquadFilterNode[] = [];
@@ -128,7 +137,8 @@ export class AudioEngine {
     this.sfx = ctx.createGain();
     this.sfx.connect(this.masterLp);
     this.surface = ctx.createGain();
-    this.surface.connect(this.ambient);
+    this.surfaceDuck = ctx.createGain();
+    this.surface.connect(this.surfaceDuck).connect(this.ambient);
     this.under = ctx.createGain();
     this.under.gain.value = 0;
     this.under.connect(this.ambient);
@@ -213,6 +223,95 @@ export class AudioEngine {
     this.rumble.start();
 
     this.shore = new ShoreAsmr(ctx, this.noise, this.surface, this.under);
+    this.swim = new SwimAudio(ctx, this.noise, this.sfx, false, () => this.duck());
+    void this.loadSwimSamples(ctx);
+  }
+
+  /** 헤엄 이벤트 순간 파도(수면) 버스를 150ms 동안 −3dB(사이드체인 느낌) */
+  private duck(): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const g = this.surfaceDuck.gain;
+    const t = ctx.currentTime;
+    g.cancelScheduledValues(t);
+    g.setValueAtTime(g.value, t);
+    g.linearRampToValueAtTime(dbToGain(SWIM_AUDIO.duckDb), t + 0.02);
+    g.setValueAtTime(dbToGain(SWIM_AUDIO.duckDb), t + SWIM_AUDIO.duckSec);
+    g.linearRampToValueAtTime(1, t + SWIM_AUDIO.duckSec + 0.08);
+  }
+
+  /** 샘플 모드(선택): public/audio/manifest.json의 swim 항목이 있으면 그 이벤트만 샘플로 */
+  private async loadSwimSamples(ctx: AudioContext): Promise<void> {
+    try {
+      const res = await fetch(`${BASE_PATH}/audio/manifest.json`);
+      if (!res.ok) return;
+      const lists = parseSwimManifest(await res.json());
+      const out: Partial<Record<SwimSampleKey, AudioBuffer[]>> = {};
+      for (const [k, files] of Object.entries(lists) as [SwimSampleKey, string[]][]) {
+        const bufs = await Promise.all(
+          files.map(async (f) => {
+            const r = await fetch(`${BASE_PATH}/audio/${f}`);
+            return r.ok ? ctx.decodeAudioData(await r.arrayBuffer()) : null;
+          }),
+        );
+        const ok = bufs.filter((b): b is AudioBuffer => b !== null);
+        if (ok.length > 0) out[k] = ok;
+      }
+      this.swimSamples = out;
+      this.swim?.setSamples(out);
+      for (const r of this.remoteSwims) r.setSamples(out);
+    } catch {
+      // 매니페스트가 없거나 깨졌으면 합성만 쓴다
+    }
+  }
+
+  /** 내 헤엄 이벤트 */
+  swimEvent(e: SwimEvent, intensity: number, fast: boolean): void {
+    if (this.running) this.swim?.play(e, intensity, fast);
+  }
+
+  swimUpdate(dt: number, f: SwimFrame): void {
+    if (this.running) this.swim?.update(dt, f);
+  }
+
+  /**
+   * 원격 플레이어 헤엄 소리: HRTF PannerNode(refDistance 3, rolloff 1.5)로 위치에 배치, 내 소리보다 −6dB.
+   * 반환된 panner의 positionX/Y/Z를 원격 아바타 위치로 갱신한다(리스너는 카메라).
+   */
+  createRemoteSwim(): { swim: SwimAudio; panner: PannerNode; dispose: () => void } | null {
+    const ctx = this.ctx;
+    if (!ctx) return null;
+    const panner = ctx.createPanner();
+    panner.panningModel = 'HRTF';
+    panner.distanceModel = 'inverse';
+    panner.refDistance = SWIM_AUDIO.refDistance;
+    panner.rolloffFactor = SWIM_AUDIO.rolloff;
+    panner.connect(this.sfx);
+    const swim = new SwimAudio(ctx, this.noise, panner, true, null);
+    swim.setSamples(this.swimSamples);
+    this.remoteSwims.add(swim);
+    return {
+      swim,
+      panner,
+      dispose: () => {
+        this.remoteSwims.delete(swim);
+        swim.dispose();
+        panner.disconnect();
+      },
+    };
+  }
+
+  /** 리스너(카메라) 위치·방향: 원격 헤엄 소리 공간화용 */
+  setListener(x: number, y: number, z: number, fx: number, fy: number, fz: number): void {
+    const l = this.ctx?.listener;
+    if (!l || !this.ctx || !l.positionX) return;
+    const t = this.ctx.currentTime;
+    l.positionX.setTargetAtTime(x, t, 0.05);
+    l.positionY.setTargetAtTime(y, t, 0.05);
+    l.positionZ.setTargetAtTime(z, t, 0.05);
+    l.forwardX.setTargetAtTime(fx, t, 0.05);
+    l.forwardY.setTargetAtTime(fy, t, 0.05);
+    l.forwardZ.setTargetAtTime(fz, t, 0.05);
   }
 
   /** ASMR 모드 켜기/끄기 */
@@ -393,12 +492,6 @@ export class AudioEngine {
     this.noiseBurst(this.noise.white, 'highpass', 4000, 0.18 * power, 0.005, 0.25, this.sfx);
     for (let i = 0; i < 6; i++) setTimeout(() => this.bubble(0.06), i * 40 + Math.random() * 120);
     if (intoWater) this.noiseBurst(this.noise.brown, 'lowpass', 180, 0.6, 0.05, 0.5, this.sfx, 0.1);
-  }
-
-  /** 손젓기 물보라: 화이트 → 밴드패스 1.5~3kHz, 10ms/180ms */
-  stroke(): void {
-    if (!this.running) return;
-    this.noiseBurst(this.noise.white, 'bandpass', 1500 + Math.random() * 1500, 0.08, 0.01, 0.18, this.sfx);
   }
 
   /** 수면 복귀 "푸하": 노이즈 밴드패스 1kHz 0.4초 */
