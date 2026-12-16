@@ -1,5 +1,6 @@
 'use client';
 
+import { easeInOut, northYaw } from '@/src/lib/compass';
 import { useEffect, useMemo } from 'react';
 import { useThree } from '@react-three/fiber';
 import { PerspectiveCamera, Vector3 } from 'three';
@@ -21,10 +22,23 @@ export const cameraState = {
   snap: true,
   fovAdd: 0,
   bob: 0,
+  /** 나침반 클릭: input.yaw를 from → to로 0.6초 회전(t < 0이면 비활성) */
+  turnT: -1,
+  turnFrom: 0,
+  turnTo: 0,
 };
+
+export const FACE_NORTH_SEC = 0.6;
 
 export function requestCameraSnap(): void {
   cameraState.snap = true;
+}
+
+/** 카메라가 북쪽을 바라보도록 0.6초에 걸쳐 회전(최단 경로) */
+export function requestFaceNorth(): void {
+  cameraState.turnFrom = input.yaw;
+  cameraState.turnTo = northYaw(input.yaw);
+  cameraState.turnT = 0;
 }
 
 const target = new Vector3();
@@ -55,6 +69,12 @@ export function CameraRig() {
       const screen = useGame.getState().screen;
       const reduce = useSettings.getState().reduceMotion;
       const p = player.pos;
+      if (cameraState.turnT >= 0) {
+        cameraState.turnT += dt / FACE_NORTH_SEC;
+        const k = easeInOut(cameraState.turnT);
+        input.yaw = cameraState.turnFrom + (cameraState.turnTo - cameraState.turnFrom) * k;
+        if (cameraState.turnT >= 1) cameraState.turnT = -1;
+      }
       let yaw = input.yaw;
       let pitch = input.pitch;
       // 휠/핀치 목표 거리로 부드럽게

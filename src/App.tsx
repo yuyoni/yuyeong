@@ -32,6 +32,7 @@ import { WorldMap } from '@/src/ui/WorldMap';
 import { Passport } from '@/src/ui/Passport';
 import { Settings } from '@/src/ui/Settings';
 import { HomeConfirm } from '@/src/ui/HomeConfirm';
+import { HeadingStrip } from '@/src/ui/HeadingStrip';
 import { loadLastPosition, saveLastPosition } from '@/src/game/lastPosition';
 import { usePanelControl } from '@/src/ui/panelControl';
 import { usePassport } from '@/src/store/passport';
@@ -96,6 +97,7 @@ function Game() {
   const [spawns, setSpawns] = useState<SpawnOption[]>([]);
   const [sharedGeo, setSharedGeo] = useState<Geo | null>(null);
   const [lastGeo, setLastGeo] = useState<Geo | null>(null);
+  const headingStrip = useSettings((s) => s.headingStrip);
   usePanelControl();
 
   // 시작 화면이 될 때마다 마지막 위치를 다시 읽는다(메인 메뉴로 돌아온 직후 포함)
@@ -224,6 +226,7 @@ function Game() {
       )}
       {screen === 'playing' && touchUi && <MobileControls />}
       {screen === 'playing' && <TopRightBar compact={touchUi} />}
+      {screen === 'playing' && headingStrip && !touchUi && <HeadingStrip />}
       {screen === 'playing' && (
         <div className={`pointer-events-none fixed left-5 z-10 ${debug ? 'top-40' : 'top-5'}`}>
           {/* 위치 패널(Phase 8)이 이 위에 들어간다 */}
