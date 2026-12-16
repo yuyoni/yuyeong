@@ -40,16 +40,17 @@ export function RegionSystem() {
       const info = engine.regions.info(change.to, player.geo.lon, player.geo.lat);
       game.setHud({ region: info });
       if (!info.a3) return;
+      const place = player.skyMode ? '상공' : '해역';
       const first = usePassport.getState().stamp(info.a3);
       if (first) {
         game.pushToast({
-          title: `${info.flag} ${info.name} 해역에 처음 들어왔어요`,
+          title: `${info.flag} ${info.name} ${place}에 처음 들어왔어요`,
           sub: '여권 도장 +1',
           tone: 'first',
           key: `region-${info.a3}`,
         });
       } else if (change.from !== -1) {
-        game.pushToast({ title: `${info.flag} ${info.name} 해역`, key: `region-${info.a3}` });
+        game.pushToast({ title: `${info.flag} ${info.name} ${place}`, key: `region-${info.a3}` });
       }
     });
   }, []);

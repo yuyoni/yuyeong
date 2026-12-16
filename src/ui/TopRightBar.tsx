@@ -20,7 +20,7 @@ export function shareLink(lat: number, lon: number): string {
   return url.toString();
 }
 
-export function TopRightBar({ compact }: { compact: boolean }) {
+export function TopRightBar({ compact, skyMode = false }: { compact: boolean; skyMode?: boolean }) {
   const togglePanel = useGame((s) => s.togglePanel);
   const panels = useGame((s) => s.panels);
   const pushToast = useGame((s) => s.pushToast);
@@ -71,7 +71,7 @@ export function TopRightBar({ compact }: { compact: boolean }) {
         <IconButton label="설정 (Esc)" active={panels.settings} onClick={() => togglePanel('settings')}>
           <Settings size={18} />
         </IconButton>
-        <HelpPopover touch={compact} />
+        <HelpPopover touch={compact} sky={skyMode} />
       </div>
     </div>
   );

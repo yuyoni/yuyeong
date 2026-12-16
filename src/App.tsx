@@ -41,6 +41,9 @@ import { packLook } from '@/src/game/player/appearance';
 import { CharacterPanel } from '@/src/ui/CharacterPanel';
 import { resolveRandomSpawn, spawnToastTitle } from '@/src/game/spawn';
 import type { SpawnOption } from '@/src/store/game';
+import { FLOAT_OFFSET } from '@/src/game/player/PlayerController';
+import { SkyStatus } from '@/src/ui/SkyStatus';
+import { resetSkyRoute } from '@/src/game/sky/airRoute';
 
 /** 출발지 드롭다운 값: 'random' | spawns.json id | 'shared' | 'last' */
 const RANDOM_ID = 'random';
@@ -62,7 +65,7 @@ export default function App() {
   return <Game />;
 }
 
-async function diveNow(view: DebugView | null) {
+async function diveNow(view: DebugView | null, mode: 'sea' | 'sky' = 'sea') {
   // 사용자 제스처 안에서 AudioContext 생성/재개
   void audio.start();
   const game = useGame.getState();
@@ -74,6 +77,13 @@ async function diveNow(view: DebugView | null) {
   // 디버그 시각 검증은 해안 가까운 얕은 바다도 그대로 쓴다(기본은 해안에서 1.5px 이상)
   const sea = engine.world.findNearestSea(spawn.lon, spawn.lat, view ? 0.3 : 1.5);
   placeAt(sea);
+  player.skyMode = mode === 'sky';
+  if (player.skyMode) {
+    resetSkyRoute();
+    player.airborne = true;
+    player.pos.y = player.waveH + 28;
+    player.vel.x = player.vel.y = player.vel.z = 0;
+  }
   // 디버그 시각 검증: 깊이·카메라 피치·시각 고정
   if (view) {
     if (view.time !== null) debugState.timeOverride = view.time;
@@ -83,7 +93,10 @@ async function diveNow(view: DebugView | null) {
   }
   // 입력 허용은 panelControl이 screen/panels를 보고 켠다
   useGame.getState().setScreen('playing');
-  if (random) useGame.getState().pushToast({ title: spawnToastTitle(sea), key: 'spawn', ttl: 5000 });
+  if (random) {
+    if (mode === 'sky') useGame.getState().pushToast({ title: '하늘 유영을 시작했어요', sub: '바람을 타고 나라 상공을 탐험해 보세요', key: 'spawn', ttl: 5000 });
+    else useGame.getState().pushToast({ title: spawnToastTitle(sea), key: 'spawn', ttl: 5000 });
+  }
 }
 
 function Game() {
@@ -93,6 +106,7 @@ function Game() {
   const [netDebug] = useState(() => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('netdebug') === '1');
   const [view] = useState(() => (typeof window === 'undefined' ? null : parseDebugView(window.location.search)));
   const [touchUi] = useState(wantsTouchUi);
+  const [flightMode, setFlightMode] = useState<'sea' | 'sky'>('sea');
   const spawnId = useGame((s) => s.spawnId);
   const [spawns, setSpawns] = useState<SpawnOption[]>([]);
   const [sharedGeo, setSharedGeo] = useState<Geo | null>(null);
@@ -156,7 +170,19 @@ function Game() {
     });
   }, [view]);
 
-  const dive = () => void diveNow(view);
+  const dive = (mode: 'sea' | 'sky' = 'sea') => {
+    setFlightMode(mode);
+    void diveNow(view, mode);
+  };
+  const switchFlightMode = () => {
+    const next = flightMode === 'sky' ? 'sea' : 'sky';
+    setFlightMode(next);
+    player.skyMode = next === 'sky';
+    player.airborne = player.skyMode;
+    player.cruising = false;
+    player.vel.x = player.vel.y = player.vel.z = 0;
+    player.pos.y = player.waveH + (player.skyMode ? 28 : FLOAT_OFFSET);
+  };
 
   return (
     <>
@@ -208,7 +234,13 @@ function Game() {
               </select>
             </label>
             <button
-              onClick={dive}
+              onClick={() => dive('sky')}
+              className="mb-3 h-[52px] rounded-xl border border-white/20 bg-white/10 px-8 font-bold text-foam backdrop-blur hover:bg-white/20 active:scale-[0.97]"
+            >
+              하늘에서 유영
+            </button>
+            <button
+              onClick={() => dive('sea')}
               className="h-[52px] rounded-xl bg-lagoon px-10 font-bold text-abyss hover:bg-shallow active:scale-[0.97]"
             >
               입수하기 🌊
@@ -217,21 +249,32 @@ function Game() {
         </main>
       )}
       {screen === 'loading' && (
-        <div className="fixed inset-0 grid place-items-center bg-abyss/70 text-body">바다로 들어가는 중…</div>
+        <div className="fixed inset-0 grid place-items-center bg-abyss/70 text-body">
+          {flightMode === 'sky' ? '하늘로 올라가는 중…' : '바다로 들어가는 중…'}
+        </div>
       )}
       {screen === 'playing' && (
         <div className={`pointer-events-none fixed left-5 ${touchUi ? 'bottom-40' : 'bottom-5'}`}>
           <ChatBox />
         </div>
       )}
+      {screen === 'playing' && (
+        <button
+          type="button"
+          onClick={switchFlightMode}
+          className="glass pointer-events-auto fixed left-1/2 top-5 z-30 -translate-x-1/2 rounded-full px-4 py-2 text-caption font-semibold text-foam hover:bg-ocean/70"
+        >
+          {flightMode === 'sky' ? '☁ 하늘 유영 중 · 바다로 전환' : '🌊 바다 유영 중 · 하늘로 전환'}
+        </button>
+      )}
       {screen === 'playing' && touchUi && <MobileControls />}
-      {screen === 'playing' && <TopRightBar compact={touchUi} />}
+      {screen === 'playing' && <TopRightBar compact={touchUi} skyMode={flightMode === 'sky'} />}
       {screen === 'playing' && headingStrip && !touchUi && <HeadingStrip />}
       {screen === 'playing' && (
         <div className={`pointer-events-none fixed left-5 z-10 ${debug ? 'top-40' : 'top-5'}`}>
           {/* 위치 패널(Phase 8)이 이 위에 들어간다 */}
-          <WeatherChip />
-          <DeepCaption />
+          {flightMode === 'sky' ? <SkyStatus /> : <WeatherChip />}
+          {flightMode === 'sea' && <DeepCaption />}
         </div>
       )}
       {screen === 'playing' && (

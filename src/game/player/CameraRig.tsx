@@ -102,12 +102,14 @@ export function CameraRig() {
       );
 
       // 지형 충돌: 카메라가 해저/육지 아래로 가면 거리를 줄인다
-      for (let i = 0; i < 4; i++) {
-        localToGeo(desired.x, desired.z, engine.origin, camGeo);
-        const floor = engine.world.sampleSeabedY(camGeo.lon, camGeo.lat) + 0.6;
-        if (desired.y >= floor) break;
-        desired.lerp(target, 0.35);
-        if (desired.y < floor) desired.y = floor;
+      if (!player.skyMode) {
+        for (let i = 0; i < 4; i++) {
+          localToGeo(desired.x, desired.z, engine.origin, camGeo);
+          const floor = engine.world.sampleSeabedY(camGeo.lon, camGeo.lat) + 0.6;
+          if (desired.y >= floor) break;
+          desired.lerp(target, 0.35);
+          if (desired.y < floor) desired.y = floor;
+        }
       }
 
       // 수면 경계: 플레이어와 같은 쪽에 카메라를 둔다
