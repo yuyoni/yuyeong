@@ -1,21 +1,24 @@
 {
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
   "permissions": {
     "allow": [
-      "Bash(node shot.mjs k.json)",
-      "Bash(node montage.mjs ../shots/k-m.png ../shots/k-e.png ../shots/k-s.png ../shots/k-w.png)",
-      "Bash(node montage.mjs ../shots/c-m.png ../shots/c-full.png ../shots/c-near.png)",
-      "Bash(node shot.mjs c.json)",
-      "Bash(grep -v \"^\\\\s*$\")",
-      "Read(//private/tmp/claude-501/s/098689031290/shots/**)",
-      "Bash(pnpm add *)",
-      "Bash(npx wrangler *)",
-      "Bash(grep -vE \"^\\\\s*$\")",
-      "Bash(grep -n \"## \\\\`new Miniflare\\\\|workers\\\\b\" node_modules/miniflare/README.md)",
-      "Bash(curl -s localhost:8787/health)",
-      "Bash(NEXT_PUBLIC_NET_MODE=ws NEXT_PUBLIC_WS_URL=ws://localhost:8787 npm run dev)",
-      "Bash(node mp.mjs)",
-      "Bash(node -e \"console.log\\(JSON.stringify\\(require\\('./package.json'\\).scripts,null,1\\)\\)\")",
-      "Bash(pnpm install *)"
+      "Bash(pnpm install)",
+      "Bash(pnpm run typecheck)",
+      "Bash(pnpm run lint)",
+      "Bash(pnpm run test)",
+      "Bash(pnpm run build)",
+      "Bash(pnpm typecheck)",
+      "Bash(pnpm lint)",
+      "Bash(pnpm test)",
+      "Bash(pnpm build)",
+      "Bash(npx vitest run *)"
+    ],
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Bash(git push origin main*)",
+      "Bash(pnpm run server:deploy*)",
+      "Bash(npx wrangler deploy*)"
     ]
   }
 }
