@@ -96,3 +96,12 @@ export class BubbleStacks {
     else this.stacks.delete(id);
   }
 }
+
+/** 말풍선 화면 글자 크기(px): 기준 거리(기본 카메라 거리 7u)에서 14px, 거리에 반비례하되 11~15px로 고정 */
+export const BUBBLE_FONT = { base: 14, min: 11, max: 15, refDist: 7 } as const;
+export function bubbleFontPx(dist: number): number {
+  const px = (BUBBLE_FONT.base * BUBBLE_FONT.refDist) / Math.max(0.01, dist);
+  return Math.min(BUBBLE_FONT.max, Math.max(BUBBLE_FONT.min, px));
+}
+/** CSS scale 배율(말풍선은 14px 기준으로 그린다) */
+export const bubbleScale = (dist: number): number => bubbleFontPx(dist) / BUBBLE_FONT.base;

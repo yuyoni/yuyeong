@@ -156,27 +156,64 @@ body {
   animation: emote-rise 1.2s var(--ease-sea) forwards;
 }
 
-/* 채팅 말풍선: 지연 후 페이드(지연·길이는 인라인 style) */
+/* 채팅 말풍선(02 문서 3.4): 꼬리 없는 작은 라벨. 지연·길이는 인라인 style */
+@keyframes bubble-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
 @keyframes bubble-fade {
   to {
     opacity: 0;
   }
 }
-.chat-bubble {
-  animation-name: bubble-fade;
-  animation-timing-function: linear;
-  animation-fill-mode: forwards;
-  width: max-content;
-}
-.chat-bubble-tail::after {
-  content: "";
+/* 앵커가 말풍선 아래 가운데에 오도록 이동 후, 아래 가운데를 기준으로 거리 배율 적용 */
+.chat-bubble-stack {
   position: absolute;
-  left: 50%;
-  bottom: -7px;
-  margin-left: -7px;
-  border: 7px solid transparent;
-  border-bottom: 0;
-  border-top-color: rgba(3, 27, 46, 0.55);
+  left: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  transform: translateX(-50%) scale(var(--bubble-scale, 1));
+  transform-origin: 50% 100%;
+  user-select: none;
+}
+.chat-bubble {
+  animation-name: bubble-in, bubble-fade;
+  animation-timing-function: ease-out, linear;
+  animation-fill-mode: both, forwards;
+  width: max-content;
+  max-width: 180px;
+  padding: 6px 12px;
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.35;
+  text-align: center;
+  color: var(--color-foam);
+  text-shadow: none;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  background: rgba(3, 27, 46, 0.55);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(230, 247, 249, 0.1);
+  box-shadow: 0 2px 8px rgba(1, 11, 20, 0.18);
+}
+/* 최대 3줄, 넘으면 말줄임(패딩 영역에 4번째 줄이 비치지 않게 안쪽 요소에서 자른다) */
+.chat-bubble-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
 }
 
 .reduce-motion .anim-rise,

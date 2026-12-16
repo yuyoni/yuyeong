@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CHAT } from '@/src/lib/constants';
-import { BubbleStacks, acceptChat, chatDistance, chatLogName } from '@/src/net/chatProximity';
+import { BubbleStacks, acceptChat, bubbleFontPx, bubbleScale, chatDistance, chatLogName } from '@/src/net/chatProximity';
 import {
   RANDOM_SPAWN,
   buildSpawnCandidates,
@@ -50,17 +50,17 @@ describe('말풍선 스택', () => {
     const b = new BubbleStacks();
     b.add('a', 'hi', 1000);
     expect(b.list('a', 1000 + 5999)[0].alpha).toBe(1);
-    expect(b.list('a', 1000 + 6500)[0].alpha).toBeCloseTo(0.5);
-    expect(b.list('a', 1000 + 7000)).toEqual([]);
+    expect(b.list('a', 1000 + 6400)[0].alpha).toBeCloseTo(0.5);
+    expect(b.list('a', 1000 + 6800)).toEqual([]);
   });
   it('prune: 만료 제거 + 다음 만료 시각', () => {
     const b = new BubbleStacks();
     b.add('a', '1', 0);
     b.add('b', '2', 3000);
-    expect(b.prune(100)).toBe(7000);
-    expect(b.prune(7000)).toBe(10000);
-    expect(b.list('a', 7000)).toEqual([]);
-    expect(b.prune(10000)).toBeNull();
+    expect(b.prune(100)).toBe(6800);
+    expect(b.prune(6800)).toBe(9800);
+    expect(b.list('a', 6800)).toEqual([]);
+    expect(b.prune(9800)).toBeNull();
   });
 });
 
@@ -126,5 +126,18 @@ describe('랜덤 출발지', () => {
     const empty = new Uint32Array(0);
     expect(pickRandomSpawn(empty, [{ id: 'b', lat: 1, lon: 2 }], () => 0.9, w, h)?.beachId).toBe('b');
     expect(pickRandomSpawn(empty, [], () => 0.5, w, h)).toBeNull();
+  });
+});
+
+describe('말풍선 화면 크기', () => {
+  it('기준 거리 7u에서 14px, 가까워도 15px, 멀어도 11px을 벗어나지 않는다', () => {
+    expect(bubbleFontPx(7)).toBeCloseTo(14);
+    expect(bubbleFontPx(0.5)).toBe(15);
+    expect(bubbleFontPx(80)).toBe(11);
+    for (let d = 0.1; d < 100; d += 0.7) {
+      expect(bubbleFontPx(d)).toBeGreaterThanOrEqual(11);
+      expect(bubbleFontPx(d)).toBeLessThanOrEqual(15);
+    }
+    expect(bubbleScale(7)).toBeCloseTo(1);
   });
 });
