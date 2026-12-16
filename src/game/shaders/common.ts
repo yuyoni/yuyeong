@@ -68,6 +68,18 @@ vec3 applyFog(vec3 col, float dist) {
 }
 `;
 
+/** 수중 안개 함수(uUwFogColor, uUwFogDensity 유니폼은 사용처에서 선언) */
+export const uwFogFnGlsl = /* glsl */ `
+// 수중 안개색의 시선 방향 그라데이션: 올려다보면(수면 쪽) 밝고, 내려다보면 어둡다
+vec3 uwFogDir(float viewY) {
+  return uUwFogColor * mix(1.0, 1.4, smoothstep(-0.6, 0.9, viewY));
+}
+vec3 uwFog(vec3 col, float dist, float viewY) {
+  float f = 1.0 - exp(-pow(dist * uUwFogDensity, 2.0));
+  return mix(col, uwFogDir(viewY), clamp(f, 0.0, 1.0));
+}
+`;
+
 /** 수면 위/수중 안개를 uUnderwater로 블렌드 */
 export const sceneFogGlsl = /* glsl */ `
 uniform vec3 uFogColor;
@@ -75,10 +87,7 @@ uniform float uFogDensity;
 uniform vec3 uUwFogColor;
 uniform float uUwFogDensity;
 uniform float uUnderwater;
-// 수중 안개색의 시선 방향 그라데이션: 올려다보면(수면 쪽) 밝고, 내려다보면 어둡다
-vec3 uwFogDir(float viewY) {
-  return uUwFogColor * mix(1.0, 1.4, smoothstep(-0.6, 0.9, viewY));
-}
+${uwFogFnGlsl}
 vec3 sceneFog(vec3 col, float dist, float viewY) {
   float fa = 1.0 - exp(-pow(dist * uFogDensity, 2.0));
   float fu = 1.0 - exp(-pow(dist * uUwFogDensity, 2.0));

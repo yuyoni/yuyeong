@@ -36,8 +36,9 @@ function buildRing(): BufferGeometry {
       const b = k * AROUND + ((j + 1) % AROUND);
       const c = (k + 1) * AROUND + j;
       const d = (k + 1) * AROUND + ((j + 1) % AROUND);
-      // 위에서 볼 때 반시계(앞면 +Y)
-      idx.push(a, c, b, b, c, d);
+      // 앞면 +Y(위에서 볼 때 반시계): (b−a)×(c−a)가 +Y. 예전 순서(a, c, b)는 노멀이 −Y라
+      // 수중에서 링이 "앞면"으로 그려져 수면 위 셰이딩(하늘 반사) = 하얀 벽이 됐다
+      idx.push(a, b, c, b, d, c);
     }
   }
   const g = new BufferGeometry();

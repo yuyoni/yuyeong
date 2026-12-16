@@ -4,7 +4,7 @@
 import { DoubleSide, ShaderMaterial, UniformsLib, UniformsUtils } from 'three';
 import { MAX_WAVES } from '@/src/game/ocean/gerstner';
 import { waveFactorGlsl } from '@/src/weather/waveParams';
-import { fogGlsl, noiseGlsl, voronoiGlsl } from './common';
+import { fogGlsl, noiseGlsl, uwFogFnGlsl, voronoiGlsl } from './common';
 import { shorelineGlsl } from './shoreline';
 import { shared } from './uniforms';
 
@@ -57,8 +57,8 @@ void main() {
   float shoreH = 0.0;
   vShoreDir = vec2(0.0);
 #ifdef NEAR
-  vec2 l = abs(position.xz) / uHalfSize;
-  edge = 1.0 - smoothstep(0.65, 1.0, max(l.x, l.y));
+  // 가장자리 20u: 링에 없는 파도(3번째 이후)와 해안 파도를 0으로 → 링과 높이가 연속(기본 2파는 양쪽이 같은 식)
+  edge = 1.0 - smoothstep(uHalfSize - 20.0, uHalfSize, max(abs(position.x), abs(position.z)));
   // 해안 파도(shoreline.ts): 파면이 해안 쪽으로 가팔라지며 밀려온다
   if (field.r < 80.0 && field.r > -25.0) {
     shoreH = shoreWave(xz + uNoiseOffset, field.r, uTime, shoreStrength(xz, uMaxHeight)).x * edge;
@@ -138,6 +138,7 @@ ${voronoiGlsl}
 ${waveFactorGlsl}
 ${shorelineGlsl}
 ${fogGlsl}
+${uwFogFnGlsl}
 
 vec3 skyColor(vec3 dir) {
   float h = clamp(dir.y, 0.0, 1.0);
@@ -241,20 +242,32 @@ void main() {
 
     col = applyFog(col, dist);
   } else {
-    // ───── 수중에서 올려다본 수면: 스넬의 창 ─────
-    vec3 Nd = -N;             // 시선 쪽(아래)을 향하는 노멀
-    vec3 D = -V;              // 눈 → 수면
-    float cosI = clamp(dot(D, -Nd), 0.0, 1.0);
+    // ───── 수중에서 올려다본 수면(아랫면): 스넬의 창 ─────
+    // N: 위를 향한 수면 노멀(파도 + 디테일 노멀 → 창 안쪽이 일렁인다), D: 눈 → 수면(위쪽)
+    vec3 D = -V;
+    float cosI = clamp(dot(D, N), 0.0, 1.0);
     float angle = acos(cosI);
-    float critical = radians(48.6);
-    float inWindow = 1.0 - smoothstep(critical - 0.05, critical, angle);
-    vec3 refr = refract(D, Nd, 1.33);
-    vec3 skyIn = skyColor(normalize(refr + vec3(0.0, 0.2, 0.0))) * 1.25 + uSunColor * pow(max(dot(normalize(refr), uSunDir), 0.0), 60.0) * uSunIntensity * 2.0;
-    vec3 tir = uUwFogColor * 1.35;
-    float ring = exp(-pow((angle - critical) * 18.0, 2.0)) * 0.6;
+    const float CRIT = 0.8482;   // 48.6°
+    const float SOFT = 0.0524;   // 3°
+    float inWindow = 1.0 - smoothstep(CRIT - SOFT, CRIT, angle);
+    // 물(1.33) → 공기(1.0) 굴절. 창 밖은 전반사(refract가 0)
+    vec3 refr = refract(D, -N, 1.33);
+    vec3 rdir = dot(refr, refr) > 1e-4 ? normalize(refr) : vec3(0.0, 1.0, 0.0);
+    // 창 가장자리(굴절 방향이 수평에 가까움)는 지평선 색 → 하얀 띠가 되지 않게 천정 색 쪽으로
+    vec3 skyIn = mix(uSkyZenith, skyColor(rdir), 0.55) * 0.8;
+    // 태양: 창 안쪽에서만, 굴절된 태양 방향 주변 작고 날카로운 하이라이트 + 파도에 쪼개지는 반짝임
+    float sd = max(dot(rdir, uSunDir), 0.0);
+    float glint = step(0.62, vnoise(p * 3.1 + uTime * 1.7)) * pow(sd, 90.0);
+    float sun = (pow(sd, 900.0) * 6.0 + glint * 1.6) * uSunIntensity * (1.0 - uCloud * 0.85);
+    skyIn += uSunColor * sun;
+    // 창 밖: 전반사 = 아래쪽 바다 색 반사(수중 안개색 × 0.9). 하얗게 되지 않는다
+    float camDepth = max(0.0, -cameraPosition.y);
+    float nearSurf = 1.0 - smoothstep(0.0, 8.0, camDepth);   // 깊이 0~4: 은빛 반짝임, 8 이상: 거의 안개색
+    vec3 tir = uwFogDir(-1.0) * 0.9 * (1.0 + 0.35 * nearSurf * (0.6 + 0.4 * vnoise(p * 0.9 + uTime * 0.6)));
+    float ring = exp(-pow((angle - CRIT) / SOFT, 2.0)) * 0.22;
     col = mix(tir, skyIn, inWindow) + vec3(0.6, 0.9, 0.95) * ring * (0.3 + 0.7 * uSunIntensity);
-    float f = 1.0 - exp(-pow(dist * uUwFogDensity, 2.0));
-    col = mix(col, uUwFogColor, clamp(f, 0.0, 1.0));
+    // 거리 안개(핵심): 먼 수면은 수중 안개색으로 녹아 메시 끝이 절대 보이지 않는다
+    col = uwFog(col, dist, -V.y);
   }
 
   gl_FragColor = vec4(col, 1.0);
