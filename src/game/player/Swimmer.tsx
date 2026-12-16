@@ -35,7 +35,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { noiseGlsl, voronoiGlsl } from '@/src/game/shaders/common';
 import { shared } from '@/src/game/shaders/uniforms';
 import { P, type Pose } from './swimAnimation';
-import { type Appearance, type BodyType, type HairStyle, type SuitType } from './appearance';
+import { mulberry32, type Appearance, type BodyType, type HairStyle, type SuitType } from './appearance';
 import { FACE_LAYOUT, faceMaterial, type Expression } from './faceTexture';
 import { HairSpring } from './hairSpring';
 import { POSTURE } from './posture';
@@ -118,52 +118,62 @@ function shell(rMul: number, thetaStart: number, thetaLen: number, frontHalf = 0
   return new SphereGeometry(r, 28, 12, F + frontHalf, Math.PI * 2 - frontHalf * 2, thetaStart, thetaLen);
 }
 
-/** 머리 표면 위 작은 구(곱슬) */
-function bump(theta: number, phi: number, r: number): BufferGeometry {
-  const R = BODY.headR * 1.0;
-  const s = new SphereGeometry(r, 8, 6);
-  s.translate(-Math.cos(phi) * Math.sin(theta) * R, Math.cos(theta) * R, Math.sin(phi) * Math.sin(theta) * R);
-  return s;
-}
-
 const F = (3 * Math.PI) / 2;
 /** 앞머리 하단(정수리에서 라디안). 눈썹(1.27)보다 위 */
 const BANG = 1.12;
 
+/**
+ * 곱슬머리: 작은 구 ~110개를 머리 표면에 고르게(피보나치) 깔고, 크기·높이를 결정적 노이즈로 흩뿌려
+ * 하나의 덩어리로 병합한다. 정면은 앞머리 선(BANG) 위만, 뒤·옆은 목덜미까지. 안쪽 껍질이 틈을 메운다.
+ */
+export const CURLY = { points: 190, rMin: 0.034, rMax: 0.056, lift: 0.045, seed: 0x5eed } as const;
+export function curlyGeometry(): BufferGeometry {
+  const rnd = mulberry32(CURLY.seed);
+  const R = BODY.headR;
+  const parts: BufferGeometry[] = [shell(1.04, 0, BANG), shell(1.03, 0.9, 1.2, 1.05)];
+  const golden = Math.PI * (3 - Math.sqrt(5));
+  for (let i = 0; i < CURLY.points; i++) {
+    // 피보나치 구: y = 1 → −1
+    const y = 1 - ((i + 0.5) / CURLY.points) * 2;
+    const theta = Math.acos(y); // 정수리에서 각도
+    const phi = i * golden;
+    const dFront = Math.abs(((phi - F + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+    // 정면(얼굴): 앞머리 선 위만. 옆: 귀 위 높이까지, 뒤: 목덜미까지
+    const limit = dFront < 0.95 ? BANG - 0.05 : dFront < 1.7 ? 1.75 : 2.1;
+    if (theta > limit) continue;
+    const n = rnd();
+    const r = CURLY.rMin + (CURLY.rMax - CURLY.rMin) * (0.35 + 0.65 * n);
+    // 가장자리일수록 덜 부풀게(머리에 붙은 실루엣), 정수리·뒤통수는 볼륨
+    const edge = Math.max(0, 1 - (limit - theta) / 0.35);
+    const lift = CURLY.lift * (0.4 + 0.6 * rnd()) * (1 - 0.6 * edge);
+    const rr = R * 0.98 + lift;
+    const jt = (rnd() - 0.5) * 0.08;
+    const jp = (rnd() - 0.5) * 0.08;
+    const t = theta + jt;
+    const ph = phi + jp;
+    const sph = new SphereGeometry(r, 7, 5);
+    sph.translate(-Math.cos(ph) * Math.sin(t) * rr, Math.cos(t) * rr, Math.sin(ph) * Math.sin(t) * rr);
+    parts.push(sph);
+  }
+  return merge(parts);
+}
+
 function hairGeometry(style: HairStyle): BufferGeometry {
   switch (style) {
     case 'buzz':
-      return merge([shell(1.03, 0, 1.15), shell(1.03, 1.0, 0.65, 1.1)]);
+      return merge([shell(1.03, 0, 1.15), shell(1.03, 1.0, 0.95, 1.1)]);
     case 'short':
-      return merge([shell(1.06, 0, BANG), shell(1.05, 0.9, 0.95, 1.05)]);
+      return merge([shell(1.06, 0, BANG), shell(1.05, 0.9, 1.25, 1.05)]);
     case 'ponytail':
-      return merge([shell(1.06, 0, BANG), shell(1.05, 0.9, 0.9, 1.05), new SphereGeometry(0.035, 8, 6).translate(0, 0.1, 0.205)]);
+      return merge([shell(1.06, 0, BANG), shell(1.05, 0.9, 1.25, 1.05), new SphereGeometry(0.035, 8, 6).translate(0, 0.1, 0.205)]);
     case 'bun':
-      return merge([shell(1.06, 0, BANG), shell(1.05, 0.9, 0.95, 1.05), new SphereGeometry(0.085, 14, 10).translate(0, 0.16, 0.13)]);
+      return merge([shell(1.06, 0, BANG), shell(1.05, 0.9, 1.25, 1.05), new SphereGeometry(0.085, 14, 10).translate(0, 0.16, 0.13)]);
     case 'bob':
       return merge([shell(1.07, 0, BANG), shell(1.08, 0.9, 1.25, 1.0)]);
     case 'long':
       return merge([shell(1.07, 0, BANG), shell(1.08, 0.9, 1.3, 1.0)]);
-    case 'curly': {
-      const parts = [shell(1.04, 0, 1.05)];
-      for (const [theta, n, back] of [
-        [0.3, 6, false],
-        [0.68, 10, false],
-        [1.0, 12, false],
-        [1.35, 9, true],
-        [1.65, 7, true],
-      ] as const) {
-        for (let i = 0; i < n; i++) {
-          const phi = (i / n) * Math.PI * 2 + theta;
-          // 정면 섹터는 앞머리 높이까지만
-          const dFront = Math.abs(((phi - F + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
-          if (back && dFront < 1.2) continue;
-          if (theta > 0.95 && dFront < 0.9) continue;
-          parts.push(bump(theta, phi, 0.058));
-        }
-      }
-      return merge(parts);
-    }
+    case 'curly':
+      return curlyGeometry();
   }
 }
 

@@ -8,13 +8,14 @@ import {
   waveSet,
   waveState,
 } from '@/src/game/ocean/gerstner';
+import { MOD_MAX, modPhases } from '@/src/game/ocean/spectrum';
 
 describe('gerstner', () => {
-  it('높이는 진폭 합을 넘지 않는다', () => {
+  it('높이는 진폭 합 × 최대 변조(1.3)를 넘지 않는다', () => {
     setWaveWeather({ hs: 2, period: 9, wind: 8, waveDir: 1, windDir: 1.2 });
     for (let i = 0; i < 200; i++) {
       const h = waveHeight(i * 3.7, i * -2.1, 8);
-      expect(Math.abs(h)).toBeLessThanOrEqual(waveSet.sumA + 1e-9);
+      expect(Math.abs(h)).toBeLessThanOrEqual(waveSet.sumA * MOD_MAX + 1e-9);
     }
   });
 
@@ -39,8 +40,9 @@ describe('gerstner', () => {
     const before = waveHeight(1600, -300, 8);
     moveAnchor(waveState.anchorX + 123, waveState.anchorZ - 45);
     expect(waveHeight(1600, -300, 8)).toBeCloseTo(before, 6);
-    // rebase: 로컬 좌표가 -Δ 이동
+    // rebase: 로컬 좌표가 -Δ 이동(원점 이동량 +Δ → 변조 노이즈 위상도 같이)
     rebaseAnchor(1600, -300);
+    modPhases(1600, -300, 0, waveState.modPhase);
     expect(waveHeight(0, 0, 8)).toBeCloseTo(before, 6);
   });
 });

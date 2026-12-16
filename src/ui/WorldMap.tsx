@@ -4,6 +4,7 @@
  * 내 위치(lagoon 10px 점 + 퍼지는 링), 다른 플레이어(foam 5px). 휠 줌 1~6배, 드래그 팬.
  * 캔버스는 열려 있는 동안만 rAF로 그린다(React 리렌더 없음).
  */
+import { Compass } from './Compass';
 import { X } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { BASE_PATH, RASTER } from '@/src/lib/constants';
@@ -210,6 +211,9 @@ export function WorldMap() {
         {/* 2:1 비율 유지 */}
         <div ref={box} className="relative aspect-[2/1] max-h-full w-full overflow-hidden rounded-2xl border border-foam/10" style={{ maxWidth: 'calc((100vh - 180px) * 2)' }}>
           <canvas ref={canvas} aria-label="세계 지도 캔버스(휠로 확대, 드래그로 이동)" className="block h-full w-full cursor-grab touch-none" />
+          <div className="pointer-events-none absolute right-3 top-3">
+            <Compass fixed size={48} />
+          </div>
         </div>
       </div>
       <div className="mt-3 flex flex-wrap items-center justify-center gap-x-5 gap-y-1 text-caption text-mist">

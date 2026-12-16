@@ -6,7 +6,8 @@ import { CAP_COLORS, CHAT, LAT_LIMIT } from '@/src/lib/constants';
 import { parseSeed } from '@/src/game/player/appearance';
 import type { EmoteKind } from '@/src/game/player/swimAnimation';
 
-export const PROTOCOL_VERSION = 1;
+/** 2: hello의 ap가 비트 패킹된 명시적 외형(상위 4비트 0xA). 태그가 없으면 예전 시드 */
+export const PROTOCOL_VERSION = 2;
 /** 서버와 같은 크기 상한(바이트) */
 export const MAX_MSG_BYTES = 512;
 

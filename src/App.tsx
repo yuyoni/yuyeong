@@ -32,10 +32,14 @@ import { WorldMap } from '@/src/ui/WorldMap';
 import { Passport } from '@/src/ui/Passport';
 import { Settings } from '@/src/ui/Settings';
 import { Starbook } from '@/src/ui/Starbook';
+import { HomeConfirm } from '@/src/ui/HomeConfirm';
+import { HeadingStrip } from '@/src/ui/HeadingStrip';
+import { loadLastPosition, saveLastPosition } from '@/src/game/lastPosition';
 import { usePanelControl } from '@/src/ui/panelControl';
 import { usePassport } from '@/src/store/passport';
 import type { Geo } from '@/src/world/geo';
-import { randomSeed } from '@/src/game/player/appearance';
+import { packLook } from '@/src/game/player/appearance';
+import { CharacterPanel } from '@/src/ui/CharacterPanel';
 import { resolveRandomSpawn, spawnToastTitle } from '@/src/game/spawn';
 import type { SpawnOption } from '@/src/store/game';
 import { spaceFlight, useRealm } from '@/src/space/flightState';
@@ -44,8 +48,9 @@ import { useRealmHotkey } from '@/src/space/useRealmHotkey';
 import { RealmFade } from '@/src/space/RealmFade';
 import { SpaceHud } from '@/src/space/SpaceHud';
 
-/** 출발지 드롭다운 값: 'random' | spawns.json id | 'shared' */
+/** 출발지 드롭다운 값: 'random' | spawns.json id | 'shared' | 'last' */
 const RANDOM_ID = 'random';
+const LAST_ID = 'last';
 
 const GameCanvas = dynamic(() => import('@/src/game/GameCanvas'), { ssr: false });
 const AvatarScene = dynamic(() => import('@/src/ui/debug/AvatarScene').then((m) => m.AvatarScene), { ssr: false });
@@ -90,7 +95,6 @@ async function diveNow(view: DebugView | null) {
 function Game() {
   const screen = useGame((s) => s.screen);
   const profile = useGame((s) => s.profile);
-  const setProfile = useGame((s) => s.setProfile);
   const [debug] = useState(isDebug);
   const [netDebug] = useState(() => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('netdebug') === '1');
   const [view] = useState(() => (typeof window === 'undefined' ? null : parseDebugView(window.location.search)));
@@ -98,9 +102,39 @@ function Game() {
   const spawnId = useGame((s) => s.spawnId);
   const [spawns, setSpawns] = useState<SpawnOption[]>([]);
   const [sharedGeo, setSharedGeo] = useState<Geo | null>(null);
+  const [lastGeo, setLastGeo] = useState<Geo | null>(null);
+  const headingStrip = useSettings((s) => s.headingStrip);
   usePanelControl();
   useRealmHotkey();
   const realm = useRealm((s) => s.realm);
+
+  // 시작 화면이 될 때마다 마지막 위치를 다시 읽는다(메인 메뉴로 돌아온 직후 포함)
+  useEffect(() => {
+    const read = () => {
+      const l = loadLastPosition();
+      setLastGeo(l ? { lat: l.lat, lon: l.lon } : null);
+    };
+    const t = window.setTimeout(read, 0);
+    const off = useGame.subscribe(
+      (s) => s.screen,
+      (sc) => {
+        if (sc === 'start') read();
+      },
+    );
+    return () => {
+      window.clearTimeout(t);
+      off();
+    };
+  }, []);
+
+  // 플레이 중 페이지를 떠나면 위치 저장
+  useEffect(() => {
+    const onHide = () => {
+      if (useGame.getState().screen === 'playing') saveLastPosition(player.geo);
+    };
+    window.addEventListener('pagehide', onHide);
+    return () => window.removeEventListener('pagehide', onHide);
+  }, []);
 
   useEffect(() => {
     if (debug || netDebug) {
@@ -141,13 +175,13 @@ function Game() {
             <h1 className="anim-rise text-display font-extrabold tracking-[0.3em] text-foam">유영</h1>
             <p className="mb-4 text-body text-mist">지구의 바다를, 헤엄쳐서.</p>
             <div className="mb-4 flex flex-col items-center">
-              <AvatarPreview seed={profile.ap} color={profile.color} />
+              <AvatarPreview seed={packLook(profile.look)} color={profile.color} />
               <button
                 type="button"
-                onClick={() => setProfile({ ap: randomSeed() })}
+                onClick={() => useGame.getState().togglePanel('character', true)}
                 className="glass -mt-2 h-9 !rounded-full px-4 text-caption font-semibold text-foam hover:bg-ocean/60"
               >
-                🎲 다시 뽑기
+                👕 캐릭터 꾸미기
               </button>
             </div>
             <label className="mb-3 block">
@@ -157,14 +191,22 @@ function Game() {
                 onChange={(e) => {
                   const id = e.target.value;
                   const b = spawns.find((x) => x.id === id);
-                  const g = id === 'shared' && sharedGeo ? sharedGeo : b ? { lat: b.lat, lon: b.lon } : useGame.getState().spawn;
+                  const g =
+                    id === 'shared' && sharedGeo
+                      ? sharedGeo
+                      : id === LAST_ID && lastGeo
+                        ? lastGeo
+                        : b
+                          ? { lat: b.lat, lon: b.lon }
+                          : useGame.getState().spawn;
                   useGame.getState().setSpawn(g, id);
-                  if (b || id === 'shared') placeAt(g);
+                  if (b || id === 'shared' || id === LAST_ID) placeAt(g);
                 }}
                 aria-label="출발 해변"
                 className="glass h-10 w-[240px] px-3 text-body text-foam focus:outline-none [&>option]:bg-deep [&>option]:text-foam"
               >
                 <option value={RANDOM_ID}>🎲 랜덤</option>
+                {lastGeo && <option value={LAST_ID}>📍 마지막 위치에서 이어서</option>}
                 {sharedGeo && <option value="shared">📍 공유받은 위치</option>}
                 {spawns.map((b) => (
                   <option key={b.id} value={b.id}>
@@ -193,6 +235,7 @@ function Game() {
       {screen === 'playing' && touchUi && <MobileControls />}
       {screen === 'playing' && realm === 'ocean' && <TopRightBar compact={touchUi} />}
       {screen === 'playing' && realm === 'space' && <SpaceHud compact={touchUi} />}
+      {screen === 'playing' && realm === 'ocean' && headingStrip && !touchUi && <HeadingStrip />}
       {screen === 'playing' && realm === 'ocean' && (
         <div className={`pointer-events-none fixed left-5 z-10 ${debug ? 'top-40' : 'top-5'}`}>
           {/* 위치 패널(Phase 8)이 이 위에 들어간다 */}
@@ -206,8 +249,10 @@ function Game() {
           <Passport />
           <Starbook />
           <Settings />
+          <HomeConfirm />
         </>
       )}
+      {(screen === 'start' || screen === 'playing') && <CharacterPanel />}
       <Toasts />
       <RealmFade />
       {debug && <DebugOverlay />}

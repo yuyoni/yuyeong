@@ -1,133 +1,33 @@
 /**
  * 날씨 → Gerstner 파도 파라미터(순수 함수). CPU(gerstner.ts)와 GPU(water 셰이더)가 같은 값을 쓴다.
  *
- * 최종 진폭 = 날씨 파고 × 해안 계수(coastFactor) × 공간 변화 계수(setFactor)
+ * 최종 진폭 = 날씨 파고 × 해안 계수(coastFactor) × 공간 변화 계수(setFactor) × 파별 변조(spectrum.modFactor)
  * 수직 1u = 1m.
  */
 
-export const WAVE_COUNT = 8;
-const G = 9.81;
+import { WAVE_COUNT, buildSpectrum, type WaveSet, type WaveInput } from '@/src/game/ocean/spectrum';
+
+export {
+  AMP_PER_HS,
+  HS_MAX,
+  HS_MIN,
+  MAX_CHOP,
+  MAX_KA,
+  WAVE_COUNT,
+  clampHs,
+  createWaveSet,
+  swellWavelength,
+  windShare,
+  windWavelength,
+  type WaveInput,
+  type WaveSet,
+} from '@/src/game/ocean/spectrum';
+
 const TAU = Math.PI * 2;
 
-export interface WaveInput {
-  hs: number;
-  period: number;
-  wind: number;
-  waveDir: number;
-  windDir: number;
-}
-
-/** 파도 세트(길이 WAVE_COUNT 배열 묶음, 할당 없이 재사용) */
-export interface WaveSet {
-  dx: Float64Array;
-  dz: Float64Array;
-  k: Float64Array;
-  /** 각속도 ω = sqrt(g k) */
-  w: Float64Array;
-  /** 수직 진폭 */
-  a: Float64Array;
-  /** 수평 변위 배율(Gerstner steepness Q, 0..1) */
-  q: Float64Array;
-  /** 진폭 합(정규화용) */
-  sumA: number;
-}
-
-export function createWaveSet(): WaveSet {
-  return {
-    dx: new Float64Array(WAVE_COUNT),
-    dz: new Float64Array(WAVE_COUNT),
-    k: new Float64Array(WAVE_COUNT),
-    w: new Float64Array(WAVE_COUNT),
-    a: new Float64Array(WAVE_COUNT),
-    q: new Float64Array(WAVE_COUNT),
-    sumA: 0,
-  };
-}
-
-export const HS_MIN = 0.2;
-export const HS_MAX = 6;
-/** 진폭 합 = Hs × 이 값(무작위 위상 합성에서 골~마루가 대략 Hs가 되게) */
-export const AMP_PER_HS = 0.6;
-/** 파도 하나의 최대 기울기 k·a */
-export const MAX_KA = 0.13;
-/** 전체 수평 변위 상한 Σ Q·k·a(1을 넘으면 고리 모양으로 접힘) */
-export const MAX_CHOP = 0.85;
-
-/** 너울 파장: λ = g T² / 2π × 0.35, 10~120u */
-export function swellWavelength(period: number): number {
-  return Math.min(120, Math.max(10, ((G * period * period) / TAU) * 0.35));
-}
-
-/** 풍랑 기본 파장(짧음, 풍속 비례) */
-export function windWavelength(wind: number): number {
-  return Math.min(9, Math.max(2, 1.2 + wind * 0.42));
-}
-
-// 너울 4개(파향 기준 ±25°), 풍랑 4개(풍향 기준). 중요도 순으로 섞어 배치(낮은 프리셋은 앞쪽만 씀,
-// 수평선 링은 앞 2개 = 큰 너울 2개)
-const SLOTS: { swell: boolean; idx: number }[] = [
-  { swell: true, idx: 0 },
-  { swell: true, idx: 1 },
-  { swell: false, idx: 0 },
-  { swell: true, idx: 2 },
-  { swell: false, idx: 1 },
-  { swell: false, idx: 2 },
-  { swell: true, idx: 3 },
-  { swell: false, idx: 3 },
-];
-const SWELL_LAMBDA = [1, 0.78, 0.62, 1.22];
-const SWELL_DIR = [0, 18, -25, 25].map((d) => (d * Math.PI) / 180);
-const SWELL_SHARE = [0.42, 0.28, 0.18, 0.12];
-const WIND_LAMBDA = [1, 0.64, 0.42, 0.28];
-const WIND_DIR = [0, -20, 25, 40].map((d) => (d * Math.PI) / 180);
-const WIND_SHARE = [0.4, 0.3, 0.18, 0.12];
-
-export function clampHs(hs: number): number {
-  return Math.min(HS_MAX, Math.max(HS_MIN, hs));
-}
-
-/** 풍랑이 차지하는 진폭 비율(풍속 비례) */
-export function windShare(wind: number): number {
-  return Math.min(0.6, Math.max(0.12, 0.1 + wind / 40));
-}
-
-/** 날씨 → 파도 세트 */
+/** 날씨 → 파도 세트(방향 스펙트럼 샘플링, src/game/ocean/spectrum.ts) */
 export function buildWaves(inp: WaveInput, out: WaveSet): WaveSet {
-  const hs = clampHs(inp.hs);
-  const total = hs * AMP_PER_HS;
-  const ws = windShare(inp.wind);
-  const ls = swellWavelength(inp.period);
-  const lw = windWavelength(inp.wind);
-  let deficit = 0;
-  for (let i = 0; i < WAVE_COUNT; i++) {
-    const s = SLOTS[i];
-    const lambda = s.swell ? ls * SWELL_LAMBDA[s.idx] : Math.max(1.2, lw * WIND_LAMBDA[s.idx]);
-    const dir = s.swell ? inp.waveDir + SWELL_DIR[s.idx] : inp.windDir + WIND_DIR[s.idx];
-    const k = TAU / lambda;
-    let a = s.swell ? total * (1 - ws) * SWELL_SHARE[s.idx] : total * ws * WIND_SHARE[s.idx];
-    // 너무 가파른 파도는 잘라내고 남는 진폭은 가장 큰 너울로 보낸다
-    const cap = MAX_KA / k;
-    if (a > cap) {
-      deficit += a - cap;
-      a = cap;
-    }
-    out.dx[i] = Math.cos(dir);
-    out.dz[i] = -Math.sin(dir);
-    out.k[i] = k;
-    out.w[i] = Math.sqrt(G * k);
-    out.a[i] = a;
-  }
-  out.a[0] = Math.min(out.a[0] + deficit, (MAX_KA * 1.6) / out.k[0]);
-  let chop = 0;
-  let sumA = 0;
-  for (let i = 0; i < WAVE_COUNT; i++) {
-    chop += out.k[i] * out.a[i];
-    sumA += out.a[i];
-  }
-  const q = chop > MAX_CHOP ? MAX_CHOP / chop : 1;
-  for (let i = 0; i < WAVE_COUNT; i++) out.q[i] = q;
-  out.sumA = sumA;
-  return out;
+  return buildSpectrum(inp, out);
 }
 
 /** 마루 포말 임계값(Jacobian). 풍속 10 이상이면 높여서(=포말이 더 쉽게) 흰 파도가 많아진다 */

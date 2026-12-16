@@ -20,6 +20,7 @@ const VIEWPORT = { width: 1280, height: 760 };
 
 /** 장면 정의: 쿼리 + (선택) 페이지 준비 스크립트 */
 const JEJU = 'lat=33.17&lon=126.25';
+const HAEUNDAE = 'lat=35.12&lon=129.22';
 const SCENES = [
   { name: '1a-avatar-front', avatar: true, angle: Math.PI },
   { name: '1b-avatar-side', avatar: true, angle: Math.PI / 2 },
@@ -30,6 +31,11 @@ const SCENES = [
   { name: '3-jeju-d8-level', query: `${JEJU}&depth=8&pitch=0&yaw=150` },
   { name: '4-jeju-bottom-down40', query: `${JEJU}&depth=bottom&pitch=-40` },
   { name: '5-okinawa-d30-level', query: 'lat=27.45&lon=126.47&depth=30&pitch=0' },
+  // B-4 수면: 해운대 앞바다 수면 위(잔잔/보통/폭풍), 해를 등진 방향 + 해를 향한 반짝임
+  { name: '6a-haeundae-calm', query: `${HAEUNDAE}&depth=0&pitch=-22&yaw=0`, weather: 'clear', time: 10 },
+  { name: '6b-haeundae-normal', query: `${HAEUNDAE}&depth=0&pitch=-22&yaw=0`, weather: 'cloudy', time: 10 },
+  { name: '6c-haeundae-storm', query: `${HAEUNDAE}&depth=0&pitch=-22&yaw=0`, weather: 'storm', time: 10 },
+  { name: '6d-haeundae-glitter', query: `${HAEUNDAE}&depth=0&pitch=-22&yaw=180`, weather: 'clear', time: 10 },
 ];
 const AVATAR_SEED = 20261216;
 
@@ -119,9 +125,12 @@ async function main() {
       );
       await page.waitForTimeout(1500);
     } else {
-      await page.goto(`${base}/?debug=1&autostart=1&time=12&${s.query}`, { waitUntil: 'load' });
+      await page.goto(`${base}/?debug=1&autostart=1&time=${s.time ?? 12}&${s.query}`, { waitUntil: 'load' });
       await page.waitForFunction(() => window.__yy?.useGame.getState().screen === 'playing', null, { timeout: 60000 });
-      await page.evaluate(() => window.__yy.useSettings.getState().set({ weather: 'clear' }));
+      await page.evaluate((w) => window.__yy.useSettings.getState().set({ weather: w }), s.weather ?? 'clear');
+      // 날씨는 천천히 바뀌므로 1.5초 뒤 목표값으로 바로 맞춘다
+      await page.waitForTimeout(1500);
+      await page.evaluate(() => Object.assign(window.__yy.weatherState.current, window.__yy.weatherState.target));
       // 타일·안개·카메라가 자리 잡을 시간
       await page.waitForTimeout(4500);
     }

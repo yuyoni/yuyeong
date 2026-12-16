@@ -47,4 +47,5 @@ export const STORAGE_KEYS = {
   hintSeen: 'yuyeong.hintSeen',
   distance: 'yuyeong.distanceKm',
   starbook: 'yuyeong.starbook',
+  lastPos: 'yuyeong.lastPos',
 } as const;

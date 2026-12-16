@@ -24,7 +24,7 @@ export function NetDebugPanel() {
 
   if (!d) return null;
   return (
-    <aside className="pointer-events-auto fixed right-3 top-[210px] z-30 max-h-[70vh] w-[340px] overflow-auto rounded-xl bg-abyss/85 p-3 font-mono text-[11px] leading-[1.45] text-foam shadow-lg">
+    <aside className="pointer-events-auto fixed right-3 top-[210px] z-20 max-h-[70vh] w-[340px] overflow-auto rounded-xl bg-abyss/85 p-3 font-mono text-[11px] leading-[1.45] text-foam shadow-lg">
       <button type="button" className="mb-1 w-full text-left font-sans text-[12px] font-semibold" onClick={() => setOpen((o) => !o)}>
         네트워크 진단 {open ? '▾' : '▸'} · {d.mode} · {d.status}
       </button>

@@ -32,6 +32,7 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+!.env.example
 
 # vercel
 .vercel
@@ -49,3 +50,6 @@ server/node_modules/
 
 # 시각 검증 스크린샷(npm run shots)
 debug-shots/
+
+# Claude Code 개인 설정(공용 설정은 .claude/settings.json)
+.claude/settings.local.json

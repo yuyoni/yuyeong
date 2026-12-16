@@ -22,6 +22,8 @@ export interface Settings {
   asmr: boolean;
   /** 바람에 떠밀리기(표류) */
   drift: boolean;
+  /** 화면 상단 방위 스트립(데스크톱 전용) */
+  headingStrip: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -36,6 +38,7 @@ export const DEFAULT_SETTINGS: Settings = {
   reduceMotion: false,
   asmr: true,
   drift: true,
+  headingStrip: false,
 };
 
 const GRAPHICS: GraphicsSetting[] = ['auto', 'low', 'medium', 'high'];
@@ -64,6 +67,7 @@ export function sanitizeSettings(raw: unknown): Settings {
   bool('reduceMotion');
   bool('asmr');
   bool('drift');
+  bool('headingStrip');
   return s;
 }
 

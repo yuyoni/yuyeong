@@ -1,20 +1,20 @@
 'use client';
 /**
- * 시작 화면 캐릭터 미리보기: 내 외형(profile.ap)을 제자리 헤엄(Tread) 포즈로 천천히 회전시켜 보여 준다.
+ * 시작 화면 캐릭터 미리보기: 내 외형(packLook(profile.look))을 제자리 헤엄(Tread) 포즈로 천천히 회전시켜 보여 준다.
  * 별도 작은 캔버스(시작 화면에서만 존재). 지오메트리/머티리얼은 본 게임과 공유 모듈.
  */
 import { Canvas, useFrame } from '@react-three/fiber';
 import { useEffect, useMemo } from 'react';
 import { ACESFilmicToneMapping, SRGBColorSpace } from 'three';
 import { createSwimmer } from '@/src/game/player/Swimmer';
-import { appearanceFromSeed } from '@/src/game/player/appearance';
+import { appearanceFromAp } from '@/src/game/player/appearance';
 import { Stroke } from '@/src/game/player/PlayerController';
 import { SwimAnimator } from '@/src/game/player/swimAnimation';
 
 const face = { speed: 0, breathing: false, happy: false };
 
 function Model({ seed, color }: { seed: number; color: string }) {
-  const rig = useMemo(() => createSwimmer(appearanceFromSeed(seed), color), [seed]); // eslint-disable-line react-hooks/exhaustive-deps
+  const rig = useMemo(() => createSwimmer(appearanceFromAp(seed), color), [seed]); // eslint-disable-line react-hooks/exhaustive-deps
   const anim = useMemo(() => new SwimAnimator(Stroke.Tread), []);
   useEffect(() => rig.setColor(color), [rig, color]);
   useEffect(() => () => rig.dispose(), [rig]);

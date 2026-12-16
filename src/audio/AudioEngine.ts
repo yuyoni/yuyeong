@@ -44,6 +44,11 @@ export class AudioEngine {
   private cruiseGain!: GainNode;
   private params: AudioParams | null = null;
   private analyser: AnalyserNode | null = null;
+  /** 메인 메뉴 전환용 페이드(마스터 뒤, 설정 볼륨과 독립) */
+  private fadeGain: GainNode | null = null;
+  private fadeTimer: ReturnType<typeof setTimeout> | null = null;
+  /** 메인 메뉴로 나가 소리를 끈 상태(탭 복귀 시 resume하지 않음) */
+  private parked = false;
   private nextBreaker = 3;
   /** 마지막 해안 위상 쇄파 시각(엔진 시간) */
   private lastShoreHit = -999;
@@ -70,7 +75,32 @@ export class AudioEngine {
       this.ctx = new Ctor();
       this.build(this.ctx);
     }
+    if (this.fadeTimer) clearTimeout(this.fadeTimer);
+    this.fadeTimer = null;
+    this.parked = false;
     if (this.ctx.state === 'suspended') await this.ctx.resume().catch(() => {});
+    if (this.fadeGain) {
+      const now = this.ctx.currentTime;
+      this.fadeGain.gain.cancelScheduledValues(now);
+      this.fadeGain.gain.setValueAtTime(this.fadeGain.gain.value, now);
+      this.fadeGain.gain.linearRampToValueAtTime(1, now + 0.6);
+    }
+  }
+
+  /** 메인 메뉴로: sec초 페이드아웃 후 일시정지. 다음 start()가 페이드인 */
+  park(sec = 1): void {
+    this.parked = true;
+    const ctx = this.ctx;
+    if (!ctx || !this.fadeGain) return;
+    const now = ctx.currentTime;
+    this.fadeGain.gain.cancelScheduledValues(now);
+    this.fadeGain.gain.setValueAtTime(this.fadeGain.gain.value, now);
+    this.fadeGain.gain.linearRampToValueAtTime(0, now + sec);
+    if (this.fadeTimer) clearTimeout(this.fadeTimer);
+    this.fadeTimer = setTimeout(() => {
+      this.fadeTimer = null;
+      if (this.parked) void ctx.suspend().catch(() => {});
+    }, sec * 1000 + 50);
   }
 
   suspend(): void {
@@ -78,6 +108,7 @@ export class AudioEngine {
   }
 
   resume(): void {
+    if (this.parked) return;
     void this.ctx?.resume().catch(() => {});
   }
 
@@ -116,7 +147,9 @@ export class AudioEngine {
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -14;
     comp.ratio.value = 4;
-    comp.connect(ctx.destination);
+    this.fadeGain = ctx.createGain();
+    this.fadeGain.connect(ctx.destination);
+    comp.connect(this.fadeGain);
     // 측정용 탭(디버그/테스트: 출력 레벨과 스펙트럼 중심)
     this.analyser = ctx.createAnalyser();
     this.analyser.fftSize = 2048;

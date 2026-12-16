@@ -8,7 +8,7 @@
 ## 실행
 
 ```bash
-pnpm install          # 또는 npm install
+pnpm install          # 패키지 매니저는 pnpm만 사용(package.json의 packageManager)
 npm run dev           # http://localhost:3000
 ```
 
@@ -107,3 +107,4 @@ NEXT_PUBLIC_WS_URL=ws://localhost:8787 npm run dev            # 터미널 2
 - 지도: [Natural Earth](https://www.naturalearthdata.com/) 10m(퍼블릭 도메인).
 - 3D 모델·사운드: 전부 코드로 생성(외부 파일 없음).
 - 설계 문서: `docs/01`~`07`, 결정 기록: `docs/DECISIONS.md`.
+- 이 저장소: **All rights reserved, 열람 전용**([LICENSE](LICENSE)). 기여 방법은 [CONTRIBUTING.md](CONTRIBUTING.md).

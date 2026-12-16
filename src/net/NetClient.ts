@@ -7,6 +7,7 @@
  *  - 수신: 검증(protocol.parseMsg) → PeerStore. 버린 메시지는 사유별로 센다(진단).
  */
 import { useGame } from '@/src/store/game';
+import { packLook } from '@/src/game/player/appearance';
 import { useNet } from '@/src/store/net';
 import { player, onLocalEmote } from '@/src/game/player/playerState';
 import { travelPitch } from '@/src/game/player/posture';
@@ -110,6 +111,13 @@ class NetClient {
     this.useTransport(initial === 'ws' && !this.fallbackReason ? 'ws' : 'p2p');
     chatHooks.send = (text) => this.send({ t: 'c', id: sessionId, q: ++this.seq, m: text });
     this.offs.push(onLocalEmote((k) => this.send({ t: 'e', id: sessionId, q: ++this.seq, k })));
+    // 캐릭터·이름·색을 저장하면 바로 hello 재전송(주변 사람 화면에 즉시 반영)
+    this.offs.push(
+      useGame.subscribe(
+        (s) => s.profile,
+        () => this.sendHello(true),
+      ),
+    );
     const onHide = () => this.sendLeave();
     window.addEventListener('pagehide', onHide);
     window.addEventListener('beforeunload', onHide);
@@ -200,7 +208,7 @@ class NetClient {
     if (!force && now - this.lastHello < HELLO_MIN_GAP_MS) return;
     this.lastHello = now;
     const p = useGame.getState().profile;
-    this.send({ t: 'h', id: sessionId, n: p.name, c: p.color, ap: p.ap >>> 0, v: PROTOCOL_VERSION });
+    this.send({ t: 'h', id: sessionId, n: p.name, c: p.color, ap: packLook(p.look), v: PROTOCOL_VERSION });
   }
 
   private receive(raw: unknown, from: string): void {

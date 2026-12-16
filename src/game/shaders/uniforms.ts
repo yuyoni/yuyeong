@@ -1,7 +1,7 @@
 /**
  * 여러 머티리얼이 공유하는 uniform 객체(같은 참조를 넣어 한 번에 갱신).
  */
-import { Color, DataTexture, HalfFloatType, LinearFilter, RGFormat, Vector2, Vector3, ClampToEdgeWrapping } from 'three';
+import { Color, DataTexture, HalfFloatType, LinearFilter, RGFormat, Vector2, Vector3, Vector4, ClampToEdgeWrapping } from 'three';
 import { DataUtils } from 'three';
 import { MAX_WAVES } from '@/src/game/ocean/gerstner';
 
@@ -56,7 +56,15 @@ export const shared = {
   /** Gerstner 수평 변위 배율 */
   uWaveQ: { value: new Array<number>(MAX_WAVES).fill(1) },
   uPhase: { value: new Array<number>(MAX_WAVES).fill(0) },
-  uWaveCount: { value: 6 },
+  uWaveCount: { value: 12 },
+  /** 파별 공간 변조 계수(modA, modB) */
+  uWaveMod: { value: Array.from({ length: MAX_WAVES }, () => new Vector2(1, 0)) },
+  /** 공간 변조 노이즈 위상 4개 */
+  uModPhase: { value: new Vector4(0, 0, 0, 0) },
+  /** 바람 좌표계: 풍하 방향(x,z), 그 좌표계에서의 원점 이동량 mod 25600(풍하, 직각) */
+  uWindFrame: { value: new Vector4(1, 0, 0, 0) },
+  /** 풍속 m/s */
+  uWind: { value: 3 },
   /** 위상 기준점(로컬) */
   uWaveAnchor: { value: new Vector2(0, 0) },
   /** 세트파 위상 3개 */
@@ -64,6 +72,8 @@ export const shared = {
   uChopCap: { value: 1 },
   /** 진폭 합(높이 정규화) */
   uMaxHeight: { value: 1 },
+  /** 마루/골 색 정규화: 사용 중인 파의 √(2Σa²) ≈ 2σ */
+  uHeightScale: { value: 1 },
   /** 마루 포말 Jacobian 임계값(바람이 세면 올라감) */
   uFoamThreshold: { value: 0.35 },
   /** 날씨: 비 0..1, 구름 0..1, 번개 플래시 0..1 */

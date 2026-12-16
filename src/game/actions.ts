@@ -9,6 +9,8 @@ import type { Geo } from '@/src/world/geo';
 import { engine, teleportOrigin } from './engine';
 import { player } from './player/playerState';
 import { requestCameraSnap } from './player/CameraRig';
+import { saveLastPosition } from './lastPosition';
+import { audio } from '@/src/audio/AudioEngine';
 
 /** 지리 좌표로 순간이동. 타일을 먼저 받고 육지면 가장 가까운 바다로 보정 */
 export async function teleportTo(target: Geo): Promise<Geo> {
@@ -53,4 +55,19 @@ export function runDebugCommand(text: string): boolean {
       break;
   }
   return true;
+}
+
+/**
+ * 메인 메뉴로(B-1): 마지막 위치 저장 → 소리 1초 페이드아웃 → 시작 화면.
+ * 화면이 start가 되면 NetSync가 net.stop()으로 leave를 보내고 방을 나간다(상대 화면에서 즉시 사라짐).
+ * 캔버스는 유지되고 카메라는 시작 화면 회전 모드가 된다.
+ */
+export function returnToMenu(): void {
+  const g = useGame.getState();
+  if (g.screen !== 'playing') return;
+  saveLastPosition(player.geo);
+  audio.park(1);
+  g.closePanels();
+  g.setSpawn({ lat: player.geo.lat, lon: player.geo.lon }, 'last');
+  g.setScreen('start');
 }
