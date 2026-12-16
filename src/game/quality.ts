@@ -17,6 +17,8 @@ export interface PresetSpec {
   particles: number;
   fishSchools: number;
   fishPerSchool: number;
+  /** 바다생물 인스턴스 총량(B-1) */
+  creatureInstances: number;
   glassBlur: boolean;
 }
 
@@ -34,6 +36,7 @@ export const PRESETS: Record<Preset, PresetSpec> = {
     particles: 600,
     fishSchools: 0,
     fishPerSchool: 0,
+    creatureInstances: 150,
     glassBlur: false,
   },
   medium: {
@@ -49,6 +52,7 @@ export const PRESETS: Record<Preset, PresetSpec> = {
     particles: 1500,
     fishSchools: 3,
     fishPerSchool: 40,
+    creatureInstances: 450,
     glassBlur: true,
   },
   high: {
@@ -64,6 +68,7 @@ export const PRESETS: Record<Preset, PresetSpec> = {
     particles: 3000,
     fishSchools: 5,
     fishPerSchool: 60,
+    creatureInstances: 900,
     glassBlur: true,
   },
 };
