@@ -11,7 +11,12 @@
       "Bash(pnpm lint)",
       "Bash(pnpm test)",
       "Bash(pnpm build)",
-      "Bash(npx vitest run *)"
+      "Bash(npx vitest run *)",
+      "Bash(lsof -ti :8787 -sTCP:LISTEN)",
+      "Bash(xargs -r kill)",
+      "Bash(lsof -ti :3000 -sTCP:LISTEN)",
+      "Bash(lsof -i :8787 -i :3000 -sTCP:LISTEN)",
+      "Bash(pnpm run *)"
     ],
     "deny": [
       "Read(./.env)",
