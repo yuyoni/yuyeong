@@ -80,3 +80,39 @@ export function stripTicks(ref: number, range: number, step: number, out: { rel:
   }
   return n;
 }
+
+/**
+ * 나침반·방위 스트립 공통 모델(둘이 어긋나지 않게 같은 카메라 방위 하나에서 계산).
+ * - 기준 방위 = 카메라가 보는 방향(input.yaw → bearingFromYaw). three.js −Z = 북.
+ * - 다이얼 회전 = −cam(화면 위 = 카메라 방향), 바늘 = 몸 방향 − cam, 캡션 = 카메라 방위.
+ * - 스트립 중앙 = cam, 눈금 상대각 = 방위 − cam.
+ */
+export interface CompassView {
+  /** 카메라 방위(도) */
+  cam: number;
+  /** 다이얼 회전(도, SVG rotate) */
+  dialRot: number;
+  /** 바늘 회전(도): 진행 방향의 화면 기준 각도 */
+  needleRot: number;
+  /** 캡션 "NE 42°" (카메라 방위) */
+  caption: string;
+}
+
+export function compassView(camYaw: number, headYaw: number, out: CompassView): CompassView {
+  const cam = bearingFromYaw(camYaw);
+  out.cam = cam;
+  out.dialRot = -cam;
+  out.needleRot = norm180(bearingFromYaw(headYaw) - cam);
+  out.caption = formatBearing(cam);
+  return out;
+}
+
+/** 방위 deg의 글자가 화면에서 놓이는 각도(도, 0 = 위/스트립 중앙, +면 오른쪽). 다이얼과 스트립이 같은 값을 쓴다 */
+export function screenAngle(deg: number, camYaw: number): number {
+  return relativeBearing(deg, bearingFromYaw(camYaw));
+}
+
+/** 화면 위(다이얼)·스트립 중앙에 오는 8방위 글자 */
+export function facingOctant(camYaw: number): Octant {
+  return octant(bearingFromYaw(camYaw));
+}
