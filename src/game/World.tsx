@@ -20,6 +20,7 @@ import { QualityController } from './QualityController';
 import { Seabed } from './terrain/Seabed';
 import { FarTerrain } from './terrain/FarTerrain';
 import { SeabedDecor } from './terrain/SeabedDecor';
+import { Creatures } from './creatures/Creatures';
 import { RemotePlayers } from './peers/RemotePlayers';
 import { SpaceFriendMarkers } from './peers/SpaceFriendMarkers';
 import { NetSync } from '@/src/net/NetSync';
@@ -36,6 +37,7 @@ function OceanScene() {
       <RabbitMoon />
       <Seabed />
       <SeabedDecor />
+      <Creatures />
       <FarTerrain />
       <OceanSurface />
       <OceanHorizon />

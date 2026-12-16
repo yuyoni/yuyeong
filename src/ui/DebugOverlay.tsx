@@ -7,6 +7,7 @@ import { cameraState } from '@/src/game/player/CameraRig';
 import { debugState } from '@/src/lib/debug';
 import { tileOf } from '@/src/world/tiles';
 import { useNet } from '@/src/store/net';
+import { creatureStats } from '@/src/game/creatures/Creatures';
 
 /** ?debug=1 좌상단 통계(4Hz 갱신) */
 export function DebugOverlay() {
@@ -25,7 +26,7 @@ export function DebugOverlay() {
         `tile t_${t.col}_${t.row} ${engine.world.isReady(g.lon, g.lat) ? '✓' : '(lowres)'} · cache ${engine.world.loadedTileCount}`,
         `coast ${s.coastPx.toFixed(2)}px ${s.coastUnits.toFixed(0)}u · depth ${s.depthM.toFixed(0)}m · seabedY ${s.seabedY.toFixed(1)} · c#${s.countryIndex}`,
         `v ${player.speed.toFixed(1)} · stroke ${player.stroke} · cam depth ${cameraState.depth.toFixed(2)} · speed×${debugState.speedMul}${debugState.timeOverride != null ? ` · time ${debugState.timeOverride}` : ''}`,
-        `peers ${useNet.getState().peerCount}`,
+        `peers ${useNet.getState().peerCount} · creatures ${creatureStats.entities}/${creatureStats.instances} · flee ${creatureStats.alarmed} · near ${Number.isFinite(creatureStats.nearest) ? creatureStats.nearest.toFixed(0) : '-'}u`,
       ]);
     }, 250);
     return () => window.clearInterval(id);

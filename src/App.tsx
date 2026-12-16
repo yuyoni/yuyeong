@@ -20,6 +20,7 @@ import { weatherState } from '@/src/weather/weatherState';
 import { remotePeers } from '@/src/net/peerRegistry';
 import { shared } from '@/src/game/shaders/uniforms';
 import { decorStats } from '@/src/game/terrain/SeabedDecor';
+import { creatureDebug, creatureStats } from '@/src/game/creatures/Creatures';
 import { bubbleApi } from '@/src/game/underwater/Bubbles';
 import { MobileControls } from '@/src/ui/MobileControls';
 import { TopRightBar } from '@/src/ui/TopRightBar';
@@ -141,7 +142,7 @@ function Game() {
   useEffect(() => {
     if (debug || netDebug) {
       // 디버그 전용 콘솔 핸들(자동 검증용)
-      (window as unknown as Record<string, unknown>).__yy = { player, engine, input, useGame, useSettings, useQuality, usePassport, cameraState, underwaterState, audio, weatherState, remotePeers, shared, decorStats, bubbleApi, net, spaceFlight, useStarbook,
+      (window as unknown as Record<string, unknown>).__yy = { player, engine, input, useGame, useSettings, useQuality, usePassport, cameraState, underwaterState, audio, weatherState, remotePeers, shared, decorStats, creatureStats, creatureList: () => creatureDebug.list(), bubbleApi, net, spaceFlight, useStarbook,
         // 디버그: 지금 위치 주변 바다생물 스폰(Phase A)
         creaturesNear: () => spawnsNear(player.geo.lat, player.geo.lon, Date.now(), worldSpawnEnv(engine.world)) };
     }

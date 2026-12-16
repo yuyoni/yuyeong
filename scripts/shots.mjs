@@ -33,6 +33,10 @@ const SCENES = [
   { name: '4-jeju-bottom-down40', query: `${JEJU}&depth=bottom&pitch=-40` },
   { name: '5-okinawa-d30-level', query: 'lat=27.45&lon=126.47&depth=30&pitch=0' },
   // B-4 수면: 해운대 앞바다 수면 위(잔잔/보통/폭풍), 해를 등진 방향 + 해를 향한 반짝임
+  // B-1 바다생물(물속 수평 시점): 제주 연안 / 몰디브 산호초 / 부산 앞바다 밤
+  { name: '10-creatures-jeju', query: `${JEJU}&depth=6&pitch=-5&yaw=150`, time: 11 },
+  { name: '10-creatures-maldives', query: 'lat=4.17&lon=73.51&depth=8&pitch=-5&yaw=60', time: 11 },
+  { name: '10-creatures-busan-night', query: `${HAEUNDAE}&depth=10&pitch=-5&yaw=90`, time: 22 },
   { name: '6a-haeundae-calm', query: `${HAEUNDAE}&depth=0&pitch=-22&yaw=0`, weather: 'clear', time: 10 },
   { name: '6b-haeundae-normal', query: `${HAEUNDAE}&depth=0&pitch=-22&yaw=0`, weather: 'cloudy', time: 10 },
   { name: '6c-haeundae-storm', query: `${HAEUNDAE}&depth=0&pitch=-22&yaw=0`, weather: 'storm', time: 10 },
