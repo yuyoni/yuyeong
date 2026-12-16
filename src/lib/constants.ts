@@ -16,8 +16,8 @@ export const NET = {
   tagHideDist: 80,
   cullDist: 400,
 };
-/** radius: 받은 채팅을 보여 주는 거리(m = u). 말풍선 6초 + 페이드 0.8초, 사람당 2개까지 */
-export const CHAT = { maxLen: 80, bubbleMs: 6000, bubbleFadeMs: 800, bubbleStack: 2, rateMs: 1000, logSize: 30, radius: 60 };
+/** radius: 받은 채팅을 보여 주는 거리(m = u), spaceRadius: 우주에서(u, 우주는 넓어서 더 멀리). 말풍선 6초 + 페이드 0.8초, 사람당 2개까지 */
+export const CHAT = { maxLen: 80, bubbleMs: 6000, bubbleFadeMs: 800, bubbleStack: 2, rateMs: 1000, logSize: 30, radius: 60, spaceRadius: 400 };
 export const REGION = { toastDebounceMs: 5000, checkIntervalMs: 500 };
 export const TILE = { size: 256, cols: 32, rows: 16, degPerTile: 11.25, lruMax: 64 };
 

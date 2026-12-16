@@ -8,6 +8,8 @@ export const CELLS_Y = 180 / NET.cellDeg; // 18
 
 /** 격리 테스트 방(?netdebug=1&room=test) */
 export const TEST_ROOM = 'yuyeong-test';
+/** 우주 방(전 세계 하나): 우주에 있는 사람끼리 */
+export const SPACE_ROOM = 'space';
 
 const wrapX = (ix: number): number => ((ix % CELLS_X) + CELLS_X) % CELLS_X;
 const clampY = (iy: number): number => Math.max(0, Math.min(CELLS_Y - 1, iy));
@@ -57,7 +59,7 @@ export function subscribeSet(lon: number, lat: number): string[] {
 /** 셀 ID 형식 검사(서버와 같은 규칙) */
 export function isCellId(id: string): boolean {
   const m = /^c_(\d{1,2})_(\d{1,2})$/.exec(id);
-  if (!m) return id === TEST_ROOM;
+  if (!m) return id === TEST_ROOM || id === SPACE_ROOM;
   return Number(m[1]) < CELLS_X && Number(m[2]) < CELLS_Y;
 }
 

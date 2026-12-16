@@ -9,6 +9,7 @@
 import { hashString } from '@/src/lib/math';
 import { DEFAULT_PEER_COLOR, DEFAULT_PEER_NAME, type NetMsg } from './protocol';
 import { SnapshotBuffer } from './interpolation';
+import { SpaceSnapshotBuffer } from './spaceInterp';
 import type { EmoteKind } from '@/src/game/player/swimAnimation';
 
 export const PEER = {
@@ -27,6 +28,8 @@ export interface RemotePeer {
   ap: number;
   hasHello: boolean;
   snaps: SnapshotBuffer;
+  /** 우주에 있을 때의 스냅샷(바다 snaps와 동시에 차지 않는다: 한쪽이 오면 다른 쪽을 비운다) */
+  space: SpaceSnapshotBuffer;
   lastSeen: number;
   lastSeq: number;
   lastChatAt: number;
@@ -48,6 +51,8 @@ export type PeerEvent =
   | { kind: 'leave'; id: string }
   | { kind: 'drop'; reason: string };
 
+/** 바다나 우주 어느 쪽이든 위치를 아는가 */
+export const hasPosition = (p: RemotePeer): boolean => p.snaps.size > 0 || p.space.size > 0;
 interface HeldChat {
   id: string;
   text: string;
@@ -70,6 +75,7 @@ export class PeerStore {
         ap: hashString(id) >>> 0,
         hasHello: false,
         snaps: new SnapshotBuffer(),
+        space: new SpaceSnapshotBuffer(),
         lastSeen: now,
         lastSeq: -1,
         lastChatAt: -1e12,
@@ -121,7 +127,8 @@ export class PeerStore {
         p.hasHello = true;
         out.push({ kind: 'hello', peer: p });
         return out;
-      case 's': {
+      case 's':
+      case 'S': {
         if (msg.q <= p.lastSeq) {
           out.push({ kind: 'drop', reason: 'seq' });
           return out;
@@ -133,7 +140,13 @@ export class PeerStore {
         }
         p.stateTimes.push(now);
         p.lastSeq = msg.q;
-        p.snaps.push({ t: now, lon: msg.lo, lat: msg.la, y: msg.y, yaw: msg.h, pitch: msg.p, vx: msg.vx, vy: msg.vy, vz: msg.vz, stroke: msg.a });
+        if (msg.t === 's') {
+          if (p.space.size > 0) p.space.clear();
+          p.snaps.push({ t: now, lon: msg.lo, lat: msg.la, y: msg.y, yaw: msg.h, pitch: msg.p, vx: msg.vx, vy: msg.vy, vz: msg.vz, stroke: msg.a });
+        } else {
+          if (p.snaps.size > 0) p.snaps.clear();
+          p.space.push({ t: now, x: msg.x, y: msg.y, z: msg.z, yaw: msg.h, pitch: msg.p, vx: msg.vx, vy: msg.vy, vz: msg.vz, stroke: msg.a });
+        }
         if (!p.hasHello && now - p.lastHelloReqAt > PEER.helloReqGapMs) {
           p.lastHelloReqAt = now;
           out.push({ kind: 'helloRequest', to: p.id });
@@ -151,7 +164,7 @@ export class PeerStore {
           return out;
         }
         p.lastChatAt = now;
-        if (p.snaps.size === 0) this.held.push({ id: p.id, text: msg.m, until: now + PEER.chatHoldMs });
+        if (!hasPosition(p)) this.held.push({ id: p.id, text: msg.m, until: now + PEER.chatHoldMs });
         else out.push({ kind: 'chat', peer: p, text: msg.m });
         return out;
       }
@@ -181,7 +194,7 @@ export class PeerStore {
     this.held = this.held.filter((h) => {
       const p = this.peers.get(h.id);
       if (!p) return false;
-      if (p.snaps.size > 0) {
+      if (hasPosition(p)) {
         ready.push({ peer: p, text: h.text });
         return false;
       }
