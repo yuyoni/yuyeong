@@ -119,12 +119,11 @@ export async function returnToEarth(): Promise<void> {
   input.pitch = saved.pitch;
   input.camDist = input.camDistTarget = saved.dist;
   useRealm.setState({ realm: 'ocean' });
-  // Wait for the ocean scene (and CameraRig) to mount before snapping. The
-  // space camera remains mounted for the current frame and could consume it.
-  requestAnimationFrame(() => requestAnimationFrame(() => {
-    requestCameraSnap();
-    cameraState.snap = true;
-  }));
+  // Let React replace SpaceScene with OceanScene before requesting the snap;
+  // otherwise the space camera can consume it and leave the swimmer offscreen.
+  await sleep(100);
+  requestCameraSnap();
+  cameraState.snap = true;
   net.setRealm('ocean');
   useGame.getState().pushToast({ title: `🌍 ${landingLabel(sea)}에 내려왔어요`, key: 'landing', ttl: 4500 });
   await sleep(120);

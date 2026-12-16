@@ -201,17 +201,15 @@ function Game() {
   const cycleTravelMode = useCallback(() => {
     if (spaceFlight.busy) return;
     if (realm === 'space') {
-      setFlightMode('sea');
-      player.skyMode = false;
-      player.airborne = false;
-      void returnToEarth();
+      void returnToEarth().then(() => setFlightMode('sea'));
       return;
     }
     if (flightMode === 'sea') {
       setOceanFlightMode('sky');
       return;
     }
-    setOceanFlightMode('sea');
+    // Keep the current sky scene visible under the transition fade. Switching
+    // to sea before launchToSpace completes causes a brief ocean flash.
     void launchToSpace();
   }, [flightMode, realm, setOceanFlightMode]);
 
