@@ -46,6 +46,7 @@ import { usePassport } from '@/src/store/passport';
 import type { Geo } from '@/src/world/geo';
 import { lookKey } from '@/src/game/player/appearance';
 import { wakppuRt } from '@/src/space/wakppu/wakppuState';
+import { rhythmActive } from '@/src/space/rhythm/rhythmUi';
 import { CharacterPanel } from '@/src/ui/CharacterPanel';
 import { resolveRandomSpawn, spawnToastTitle } from '@/src/game/spawn';
 import type { SpawnOption } from '@/src/store/game';
@@ -234,7 +235,7 @@ function Game() {
       const target = event.target;
       if (target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))) return;
       const game = useGame.getState();
-      if (game.screen !== 'playing' || anyModalOpen(game.panels) || game.panels.chat || photoActive() || raceActive() || spaceFlight.busy) return;
+      if (game.screen !== 'playing' || anyModalOpen(game.panels) || game.panels.chat || photoActive() || raceActive() || rhythmActive() || spaceFlight.busy) return;
       event.preventDefault();
       cycleTravelMode();
     };

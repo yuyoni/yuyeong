@@ -1,7 +1,7 @@
 /**
  * 우주 지도·미니맵·길 안내가 쓰는 목표 목록과 투영(순수, 테스트 대상).
- *  - 미니맵: 나를 가운데 둔 레이더. 위 = 카메라가 보는 방향, 거리는 로그 눈금(가까운 것도 수천 km 밖 행성도 한 화면에)
- *  - 큰 지도: 지구 중심 위에서 내려다본 평면(XZ), 확대·이동
+ *  - 미니맵·큰 지도 모두: 지구 중심 위에서 내려다본 고정 평면(XZ). 지도는 돌지 않고 내 위치·방향 화살표만 움직인다
+ *  - 큰 지도는 확대·이동
  */
 import { create } from 'zustand';
 import { CONSTELLATIONS, fragmentPosition } from '../constellations';
@@ -72,52 +72,27 @@ export function surfaceDist(t: SpaceTarget, me: Vec3): number {
   return Math.max(0, Math.hypot(t.pos.x - me.x, t.pos.y - me.y, t.pos.z - me.z) - t.radius);
 }
 
-/** 카메라 기준 축(SpaceNav가 매 프레임 채운다): 앞(시선), 오른쪽, 위 */
+/** 카메라 기준 축(SpaceNav가 매 프레임 채운다): 앞(시선), 오른쪽, 위. 지도의 내 화살표 방향에 쓴다 */
 export interface ViewBasis {
   fwd: Vec3;
   right: Vec3;
   up: Vec3;
 }
 
-/** 로그 눈금 반지름: d0 안은 거의 선형, dmax에서 1 */
-export function radarRadius(d: number, d0: number, dmax: number): number {
-  return Math.min(1, Math.log1p(Math.max(0, d) / d0) / Math.log1p(dmax / d0));
+/**
+ * 보는 방향(카메라 시선)을 지도 평면(XZ)에 내린 각도(라디안). 지도의 화면 오른쪽 = +X, 아래 = +Z 이므로
+ * 캔버스 회전각으로 바로 쓴다(0 = 오른쪽). 바로 위·아래를 보면 null.
+ */
+export function headingOnMap(fwd: Vec3): number | null {
+  if (Math.hypot(fwd.x, fwd.z) < 1e-4) return null;
+  return Math.atan2(fwd.z, fwd.x);
 }
 
-/**
- * 레이더 투영: rel = 목표 − 나. 화면 위 = 시선을 수평면(위 축에 수직)에 내린 방향.
- * 반환: x, y는 −1..1(가운데 0, y는 아래가 +), elev = 위아래 각도(라디안, + 위)
- */
-export function radarPoint(rel: Vec3, b: ViewBasis, d0: number, dmax: number): { x: number; y: number; elev: number; dist: number } {
-  const u = b.up;
-  // 시선의 수평 성분
-  const fu = b.fwd.x * u.x + b.fwd.y * u.y + b.fwd.z * u.z;
-  let fx = b.fwd.x - u.x * fu;
-  let fy = b.fwd.y - u.y * fu;
-  let fz = b.fwd.z - u.z * fu;
-  const fl = Math.hypot(fx, fy, fz);
-  if (fl < 1e-6) {
-    // 바로 위/아래를 볼 때는 화면 위쪽 = 카메라 위(반대)
-    fx = -b.right.y * u.z + b.right.z * u.y;
-    fy = -b.right.z * u.x + b.right.x * u.z;
-    fz = -b.right.x * u.y + b.right.y * u.x;
-  } else {
-    fx /= fl;
-    fy /= fl;
-    fz /= fl;
-  }
-  // 오른쪽 = 앞 × 위
-  const rx = fy * u.z - fz * u.y;
-  const ry = fz * u.x - fx * u.z;
-  const rz = fx * u.y - fy * u.x;
-  const a = rel.x * rx + rel.y * ry + rel.z * rz;
-  const f = rel.x * fx + rel.y * fy + rel.z * fz;
-  const h = rel.x * u.x + rel.y * u.y + rel.z * u.z;
-  const flat = Math.hypot(a, f);
-  const dist = Math.hypot(a, f, h);
-  const r = radarRadius(dist, d0, dmax);
-  const k = flat > 1e-9 ? r / flat : 0;
-  return { x: a * k, y: -f * k, elev: Math.atan2(h, flat), dist };
+/** 미니맵에 모든 행성이 들어가는 지구 중심 반지름(u) */
+export function mapExtent(targets: readonly SpaceTarget[]): number {
+  let m: number = SPACE.earthR;
+  for (const t of targets) if (t.kind === 'planet') m = Math.max(m, Math.hypot(t.pos.x, t.pos.z) + t.radius);
+  return m * 1.08;
 }
 
 /** 큰 지도 투영: 지구 중심 위(+Y)에서 내려다본 XZ 평면. 화면 오른쪽 = +X, 아래 = +Z */
