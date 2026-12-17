@@ -133,7 +133,7 @@ describe('왁뿌 소리(빠삭·빠자작·뽀드득)', () => {
     }
     return n / c;
   };
-  const voices: CrackVoice[] = ['snap', 'crackle', 'crunch'];
+  const voices: CrackVoice[] = ['snap', 'crackle', 'crunch', 'shell'];
   it('세 목소리 모두: 값이 유한, 최대 1, 물기(300Hz 아래) 거의 없음, 밝고 마른 소리', () => {
     for (const v of voices)
       for (const k of [0, 0.5, 1]) {
@@ -161,14 +161,25 @@ describe('왁뿌 소리(빠삭·빠자작·뽀드득)', () => {
     expect(x.length / SR).toBeGreaterThan(0.12);
     expect(energy(x, Math.floor(SR * 0.04)) / energy(x)).toBeGreaterThan(0.3);
   });
-  it('상황별 구성: 걸음은 뽀드득 기본, 착지는 셋 다, 와장창은 빠삭+빠자작', () => {
+  it('바사삭(달걀껍질): 뽀드득보다 밝고(높은 조각), 첫 크릭이 가장 세고, 떨어진 조각 꼬리가 있다', () => {
+    const sh = renderCrack('shell', 0.6, SR, mulberry32(4));
+    const cr = renderCrack('crunch', 0.6, SR, mulberry32(4));
+    expect(zcr(sh)).toBeGreaterThan(zcr(cr));
+    expect(Math.max(...sh.slice(0, SR * 0.006).map(Math.abs))).toBeCloseTo(1, 5);
+    const spanEnd = Math.floor(SR * (0.11 + 0.2 * 0.6));
+    expect(energy(sh, spanEnd)).toBeGreaterThan(0);
+  });
+  it('상황별 구성: 걸음·금·와장창 모두 바사삭이 바탕, 착지는 네 소리 다', () => {
     const rng = mulberry32(1);
-    for (let i = 0; i < 20; i++) expect(crackPlan('step', 0.3, rng).some((l) => l.voice === 'crunch')).toBe(true);
-    const fast = crackPlan('step', 0.7, rng).map((l) => l.voice);
-    expect(fast).toContain('snap');
-    expect(new Set(crackPlan('big', 1, rng).map((l) => l.voice))).toEqual(new Set(['snap', 'crackle', 'crunch']));
-    expect(crackPlan('pop', 1, rng).map((l) => l.voice)).toEqual(expect.arrayContaining(['snap', 'crackle']));
-    expect(crackPlan('snap', 0.5, rng)[0].voice).toBe('snap');
+    for (let i = 0; i < 20; i++) {
+      const step = crackPlan('step', 0.3, rng);
+      expect(step[0].voice).toBe('shell');
+      expect(step.some((l) => l.voice === 'crunch')).toBe(true);
+    }
+    expect(crackPlan('step', 0.7, rng).map((l) => l.voice)).toContain('snap');
+    expect(new Set(crackPlan('big', 1, rng).map((l) => l.voice))).toEqual(new Set(['snap', 'shell', 'crackle', 'crunch']));
+    expect(crackPlan('pop', 1, rng).map((l) => l.voice)).toEqual(expect.arrayContaining(['snap', 'shell', 'crackle']));
+    expect(crackPlan('snap', 0.5, rng).map((l) => l.voice)).toEqual(['snap', 'shell']);
   });
 });
 

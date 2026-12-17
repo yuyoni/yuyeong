@@ -9,6 +9,11 @@ import { PhotoOverlay } from './moonRabbits/PhotoOverlay';
 import { useElon } from './mars/elonState';
 import { closeOffer, startRace, talkToElon } from './mars/actions';
 import { TeslaRace } from './mars/race/TeslaRace';
+import { SpaceNav } from './map/SpaceNav';
+import { RhythmGame } from './rhythm/RhythmGame';
+import { PhotoBooth } from './rhythm/PhotoBooth';
+import { iAmChampion, useRhythm } from './rhythm/rhythmStore';
+import { openBooth, rhythmActive, startRhythm, useRhythmUi } from './rhythm/rhythmUi';
 import { TESLA_CAP_SCORE, useRewards } from '@/src/store/rewards';
 import { useWakppu } from './wakppu/wakppuState';
 import { WAKPPU_TYPES } from './wakppu/wakppuTypes';
@@ -39,16 +44,29 @@ export function SpaceHud({ compact }: { compact: boolean }) {
   const racing = useElon((s) => s.race);
   const raceBest = useRewards((s) => s.raceBest);
   const hasCap = useRewards((s) => s.teslaCap);
+  const rhNear = useRhythmUi((s) => s.near);
+  const rhKm = useRhythmUi((s) => s.km);
+  const rhBusy = useRhythmUi((s) => s.game || s.booth);
+  const rhChamp = useRhythm((s) => s.champ);
+  const amChamp = useRhythm((s) => iAmChampion(s));
   // E: 달토끼·일론에게 말 걸기, F: 토끼와 사진 / 일론 옆이면 테슬라 레이스(각자 가까울 때만 동작)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.code !== 'KeyE' && e.code !== 'KeyF') || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+      if ((e.code !== 'KeyE' && e.code !== 'KeyF' && e.code !== 'KeyG') || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
       const t = e.target;
       if (t instanceof HTMLElement && (t.isContentEditable || t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return;
       const g = useGame.getState();
       if (anyModalOpen(g.panels) || g.panels.chat) return;
       e.preventDefault();
-      if (useElon.getState().race) return;
+      if (useElon.getState().race || rhythmActive()) return;
+      // 리듬 행성 무대: E·F = 리듬 게임, G = 금메달 사진(1등만)
+      if (useRhythmUi.getState().near) {
+        if (e.code === 'KeyG') {
+          if (iAmChampion(useRhythm.getState())) openBooth();
+        } else startRhythm();
+        return;
+      }
+      if (e.code === 'KeyG') return;
       if (e.code === 'KeyE') {
         talkToRabbits();
         talkToElon();
@@ -76,7 +94,7 @@ export function SpaceHud({ compact }: { compact: boolean }) {
               )}
               {hud.sprinting
                 ? '🐇 질주 중 · Q로 멈추기'
-                : `${hud.walkOn === 'mars' ? '🔴 화성' : hud.walkOn === 'wakppu' ? '🫧 왁뿌 행성' : '🌙 달'} 위를 걷는 중 · Q 질주 · Space 점프 · 꾹 누르면 우주로`}
+                : `${hud.walkOn === 'mars' ? '🔴 화성' : hud.walkOn === 'wakppu' ? '🫧 왁뿌 행성' : hud.walkOn === 'rhythm' ? '🎵 리듬 행성' : '🌙 달'} 위를 걷는 중 · Q 질주 · Space 점프 · 꾹 누르면 우주로`}
             </div>
           )}
           {hud.nearEarth && <div className="mt-1 text-sun">대기권이 가까워요</div>}
@@ -95,6 +113,11 @@ export function SpaceHud({ compact }: { compact: boolean }) {
           {!rabbitNear && <div className="mt-1 text-mist">🐰 달토끼까지 {fmt(rabbitKm)} km</div>}
           {!elonNear && <div className="text-mist">🚀 일론 머스크(화성)까지 {fmt(elonKm)} km</div>}
           {hud.walkOn !== 'wakppu' && <div className="text-mist">🫧 왁뿌 행성까지 {fmt(wakKm)} km</div>}
+          {!rhNear && (
+            <div className="text-mist">
+              🎵 리듬 행성까지 {fmt(rhKm)} km{rhChamp ? ` · 1등 ${rhChamp.who === 'me' ? '나' : rhChamp.name}` : ''}
+            </div>
+          )}
         </div>
       </div>
       {rabbitNear && photoPhase === 'idle' && (
@@ -136,12 +159,27 @@ export function SpaceHud({ compact }: { compact: boolean }) {
           </div>
         </div>
       )}
+      {rhNear && !rhBusy && (
+        <div className="pointer-events-none fixed inset-x-0 bottom-16 z-20 flex justify-center gap-2">
+          <button type="button" onClick={startRhythm} className="pointer-events-auto flex h-11 items-center gap-2 rounded-full bg-[#9b6bff] px-4 text-body font-bold text-white hover:brightness-110">
+            🎵 리듬 게임{compact ? '' : ' (F)'}
+          </button>
+          {amChamp && (
+            <button type="button" onClick={openBooth} className="pointer-events-auto flex h-11 items-center gap-2 rounded-full bg-[#ffc83a] px-4 text-body font-bold text-abyss hover:brightness-110">
+              🥇 금메달 사진{compact ? '' : ' (G)'}
+            </button>
+          )}
+        </div>
+      )}
+      <SpaceNav />
+      <RhythmGame />
+      <PhotoBooth />
       <TeslaRace />
       <PhotoOverlay />
       {!compact && (
         <div className="pointer-events-none fixed inset-x-0 bottom-4 z-10 flex justify-center">
           <div className="glass px-4 py-2 text-caption text-mist">
-            WASD 이동 · 드래그 시점 · Space/C 위/아래 · Shift 부스트 · Q 돌진 · 달에 내려 걷기 · 1~4 이모트 · Enter 채팅 · 별자리 조각 수집 (B) · 달에 토끼, 화성에 일론 머스크, 왁뿌 행성은 밟으면 빠지직
+            WASD 이동 · 드래그 시점 · Space/C 위/아래 · Shift 부스트 · Q 돌진 · 달에 내려 걷기 · 1~4 이모트 · Enter 채팅 · 별자리 조각 수집 (B) · M 우주 지도 · 달 토끼 · 화성 일론 · 왁뿌 바사삭 · 리듬 행성
           </div>
         </div>
       )}

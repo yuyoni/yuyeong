@@ -10,6 +10,7 @@ import { AsteroidBelt, SkyBox, SpaceDust, Stars } from './SpaceBackdrop';
 import { Earth, Mars, Moon, Sun } from './SpaceBodies';
 import { ElonMusk } from './mars/ElonMusk';
 import { WakppuPlanet } from './wakppu/WakppuPlanet';
+import { RhythmPlanet } from './rhythm/RhythmPlanet';
 
 /** 우주 장면 루트(World가 realm === 'space'일 때 바다 장면 대신 마운트) */
 export function SpaceScene() {
@@ -26,6 +27,7 @@ export function SpaceScene() {
       <Mars />
       <ElonMusk />
       <WakppuPlanet />
+      <RhythmPlanet />
       <AsteroidBelt />
       <SpaceDust />
       <SpacePlayer />

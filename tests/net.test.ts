@@ -61,7 +61,7 @@ describe('셀·구독', () => {
 describe('메시지 검증', () => {
   it('정상 메시지 통과·정제', () => {
     const h = parseMsg(JSON.stringify({ t: 'h', id: A, n: '  고래​  ', c: '#zzzzzz', ap: 'x', v: 1 }));
-    expect(h).toEqual({ ok: true, msg: { t: 'h', id: A, n: '고래', c: DEFAULT_PEER_COLOR, ap: -1, v: 1, cl: 0 } });
+    expect(h).toEqual({ ok: true, msg: { t: 'h', id: A, n: '고래', c: DEFAULT_PEER_COLOR, ap: -1, v: 1, cl: 0, rb: 0, rp: 0 } });
     const c = parseMsg({ t: 'c', id: A, q: 3, m: '안녕\u0007' });
     expect(c.ok && c.msg.t === 'c' && c.msg.m).toBe('안녕');
     expect(parseMsg({ t: 'h', id: A, n: '고래', c: CAP_COLORS[0].toLowerCase(), ap: 1, v: 1 })).toMatchObject({ ok: true, msg: { c: CAP_COLORS[0] } });

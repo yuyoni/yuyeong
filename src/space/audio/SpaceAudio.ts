@@ -126,9 +126,14 @@ export class SpaceAudio {
     this.sources.push(src);
   }
 
+  /** 리듬 게임 중엔 배경 음악을 줄인다(1 = 그대로, 0 = 끔) */
+  private duck = 1;
+  private lastMusic = 0;
+
   setVolumes(master: number, music: number, sfx: number): void {
     const t = this.ctx.currentTime;
-    this.music.gain.setTargetAtTime(master * music * 0.9, t, 0.1);
+    this.lastMusic = master * music * 0.9;
+    this.music.gain.setTargetAtTime(this.lastMusic * this.duck, t, 0.1);
     this.sfx.gain.setTargetAtTime(master * sfx, t, 0.1);
   }
 
@@ -289,7 +294,12 @@ export class SpaceAudio {
       case 'cruiseMoon':
       case 'cruiseMars':
       case 'cruiseWakppu':
+      case 'cruiseRhythm':
         this.noise(0.6, 0.18, 'lowpass', 2400, 200);
+        break;
+      case 'musicDuck':
+        this.duck = Math.max(0, Math.min(1, v));
+        this.music.gain.setTargetAtTime(this.lastMusic * this.duck, this.ctx.currentTime, 0.25);
         break;
       case 'crack':
         this.crack('step', v);

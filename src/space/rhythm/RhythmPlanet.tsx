@@ -1,0 +1,458 @@
+'use client';
+/**
+ * 리듬 행성: 보랏빛 네온 행성(박자에 맞춰 무대에서 퍼지는 빛 고리), 지구 쪽 면 가운데 무대·스피커·리듬 머신,
+ * 그 뒤에 아주 큰 전광판(1등 이름·점수 + 금메달 사진). 사진은 portrait.ts 장면을 렌더 타깃으로 찍어 띄운다
+ * (외형 키·색·포즈만 있으면 누구 화면에서나 같은 사진).
+ */
+import { useEffect, useMemo, useRef } from 'react';
+import {
+  BoxGeometry,
+  CanvasTexture,
+  CylinderGeometry,
+  Group,
+  Matrix4,
+  Mesh,
+  MeshBasicMaterial,
+  MeshStandardMaterial,
+  PlaneGeometry,
+  ShaderMaterial,
+  SphereGeometry,
+  SRGBColorSpace,
+  type Sprite,
+  Vector3,
+  WebGLRenderTarget,
+  type WebGLRenderer,
+} from 'three';
+import { useFrame } from '@react-three/fiber';
+import { engine } from '@/src/game/engine';
+import { ORDER, registerSystem } from '@/src/game/systems';
+import { useGame } from '@/src/store/game';
+import { lookKey } from '@/src/game/player/appearance';
+import { spaceFlight } from '../flightState';
+import { SPACE, unitsToKm } from '../spaceMath';
+import { bodySpot } from '../moonRabbits/rabbitState';
+import { noise3Glsl } from '../shaders';
+import { BEAT } from './song';
+import { createPortraitScene, type PortraitScene } from './portrait';
+import { useRhythm, type Champion } from './rhythmStore';
+import { STAGE, rhythmRt, startRhythm, useRhythmUi } from './rhythmUi';
+
+/** 전광판: 자리 로컬(오른쪽 x, 위 y, 앞 z), 크기(u) */
+const BOARD = { z: -16, w: 48, h: 25, y: 9, pillar: 9 } as const;
+
+const vert = /* glsl */ `
+varying vec3 vN;
+varying vec3 vW;
+void main() {
+  vN = normalize(position);
+  vec4 w = modelMatrix * vec4(position, 1.0);
+  vW = w.xyz;
+  gl_Position = projectionMatrix * viewMatrix * w;
+}`;
+
+const planetFrag = /* glsl */ `
+uniform vec3 uSunDir;
+uniform vec3 uFace;
+uniform vec3 uCamPos;
+uniform float uTime;
+uniform float uBeat;
+uniform float uRadius;
+uniform vec3 uCenter;
+varying vec3 vN;
+varying vec3 vW;
+${noise3Glsl}
+void main() {
+  vec3 n = normalize(vN);
+  vec3 v = normalize(uCamPos - vW);
+  float m = fbm3d(n * 3.0);
+  vec3 base = mix(vec3(0.05, 0.02, 0.12), vec3(0.16, 0.05, 0.28), m);
+  // 위경도 네온 격자(무대 쪽이 기준)
+  vec3 f = normalize(uFace);
+  vec3 t1 = normalize(cross(f, abs(f.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
+  vec3 t2 = cross(f, t1);
+  float ang = acos(clamp(dot(n, f), -1.0, 1.0));
+  float az = atan(dot(n, t2), dot(n, t1));
+  // 칸 경계(fract가 0·1 근처)만 선으로
+  float gridA = smoothstep(0.94, 0.985, abs(fract(ang * 18.0 / 3.1416) - 0.5) * 2.0);
+  float gridB = smoothstep(0.94, 0.985, abs(fract(az * 24.0 / 6.2832) - 0.5) * 2.0);
+  float grid = max(gridA, gridB) * 0.5;
+  // 박자마다 무대에서 퍼지는 빛 고리
+  float d = ang * uRadius;
+  float ring = 0.0;
+  for (int k = 0; k < 3; k++) {
+    float age = fract(uBeat) + float(k);
+    float r = age * 70.0;
+    ring += exp(-pow((d - r) / 2.2, 2.0)) * (1.0 - age / 3.0);
+  }
+  vec3 neon = mix(vec3(0.6, 0.25, 1.0), vec3(0.2, 0.9, 1.0), 0.5 + 0.5 * sin(az * 3.0 + uTime * 0.4));
+  float ndl = max(dot(n, uSunDir), 0.0);
+  vec3 col = base * (0.35 + ndl * 0.9) + neon * grid * (0.35 + 0.65 * exp(-d / 120.0)) + neon * ring * 0.9;
+  // 무대 둘레 은은한 빛
+  col += vec3(0.5, 0.2, 0.8) * exp(-d / 25.0) * 0.12;
+  // 가장자리 빛: 멀리서만(표면 가까이선 시선이 늘 비스듬해서 하얗게 뜬다)
+  float far = smoothstep(1.3, 2.5, length(uCamPos - uCenter) / uRadius);
+  float rim = pow(1.0 - max(dot(n, v), 0.0), 3.0);
+  col += vec3(0.55, 0.3, 1.0) * rim * 0.6 * far;
+  gl_FragColor = vec4(col, 1.0);
+}`;
+
+const floorVert = /* glsl */ `
+varying vec3 vP;
+void main() {
+  vP = position;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`;
+
+const floorFrag = /* glsl */ `
+uniform float uBeat;
+varying vec3 vP;
+void main() {
+  // 원형 댄스 무대: 1.5u 바둑판 타일이 박자마다 번갈아 빛난다
+  vec2 q = vP.xz / 1.5;
+  vec2 cell = floor(q);
+  float h = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
+  float on = step(0.5, fract(h + floor(uBeat) * 0.37));
+  vec3 a = vec3(1.0, 0.35, 0.75);
+  vec3 b = vec3(0.3, 0.85, 1.0);
+  vec3 c = mix(a, b, h);
+  float edge = step(0.92, max(abs(fract(q.x) - 0.5), abs(fract(q.y) - 0.5)) * 2.0);
+  float pulse = 1.0 - fract(uBeat);
+  vec3 col = mix(vec3(0.04, 0.02, 0.08), c * (0.5 + pulse * 0.9), on) + vec3(edge * 0.15);
+  gl_FragColor = vec4(col, 1.0);
+}`;
+
+function textCanvas(): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = 1024;
+  c.height = 1024;
+  return c;
+}
+
+/** 전광판 오른쪽 글자(1등 이름·점수·안내) */
+function drawBoardText(c: HTMLCanvasElement, champ: Champion | null, displayName: string, myBest: number): void {
+  const g = c.getContext('2d');
+  if (!g) return;
+  const grad = g.createLinearGradient(0, 0, 0, 1024);
+  grad.addColorStop(0, '#1a0b3a');
+  grad.addColorStop(1, '#2b0f55');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 1024, 1024);
+  // LED 점 무늬
+  g.fillStyle = 'rgba(255,255,255,0.04)';
+  for (let y = 8; y < 1024; y += 16) for (let x = 8; x < 1024; x += 16) g.fillRect(x, y, 4, 4);
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillStyle = '#ffd27a';
+  g.font = '900 92px Pretendard, "Apple SD Gothic Neo", sans-serif';
+  g.fillText('🏆 리듬 행성 1등', 512, 150);
+  if (champ) {
+    g.shadowColor = '#ff5fa2';
+    g.shadowBlur = 40;
+    g.fillStyle = '#ffffff';
+    let fs = 180;
+    g.font = `900 ${fs}px Pretendard, "Apple SD Gothic Neo", sans-serif`;
+    while (g.measureText(displayName).width > 920 && fs > 80) {
+      fs -= 10;
+      g.font = `900 ${fs}px Pretendard, "Apple SD Gothic Neo", sans-serif`;
+    }
+    g.fillText(displayName, 512, 420);
+    g.shadowBlur = 0;
+    g.fillStyle = '#7fe0ff';
+    g.font = '900 140px Pretendard, sans-serif';
+    g.fillText(`${champ.score.toLocaleString('ko-KR')}점`, 512, 640);
+  } else {
+    g.fillStyle = '#ffffff';
+    g.font = '900 110px Pretendard, "Apple SD Gothic Neo", sans-serif';
+    g.fillText('1등에 도전하세요!', 512, 470);
+  }
+  g.fillStyle = 'rgba(230,247,249,0.8)';
+  g.font = '700 58px Pretendard, "Apple SD Gothic Neo", sans-serif';
+  g.fillText('무대에서 F · D F J K 리듬 게임', 512, 830);
+  g.fillStyle = 'rgba(230,247,249,0.55)';
+  g.font = '600 48px Pretendard, "Apple SD Gothic Neo", sans-serif';
+  g.fillText(`내 최고 ${myBest.toLocaleString('ko-KR')}점`, 512, 920);
+}
+
+function beaconCanvas(name: string | null): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = 640;
+  c.height = 160;
+  const g = c.getContext('2d');
+  if (g) {
+    g.fillStyle = 'rgba(255,255,255,0.95)';
+    g.beginPath();
+    g.roundRect(16, 12, 608, 100, 50);
+    g.fill();
+    g.beginPath();
+    g.moveTo(300, 110);
+    g.lineTo(320, 150);
+    g.lineTo(340, 110);
+    g.fill();
+    g.fillStyle = '#7a3cc8';
+    g.font = '800 42px Pretendard, "Apple SD Gothic Neo", sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(name ? `🎵 리듬 행성 · 1등 ${name}` : '🎵 리듬 행성 · 1등에 도전!', 320, 64);
+  }
+  return c;
+}
+
+const neonMat = (c: string) => new MeshBasicMaterial({ color: c, toneMapped: false });
+
+interface BoardParts {
+  photo: Mesh;
+  rt: WebGLRenderTarget;
+  txtC: HTMLCanvasElement;
+  txtTex: CanvasTexture;
+  bcC: HTMLCanvasElement;
+  bcTex: CanvasTexture;
+}
+type Shown = Champion | null;
+
+function redrawBoard(b: BoardParts, shown: Shown, myBest: number): void {
+  drawBoardText(b.txtC, shown, shown?.name ?? '', myBest);
+  b.txtTex.needsUpdate = true;
+  const g = b.bcC.getContext('2d');
+  if (g) {
+    g.clearRect(0, 0, b.bcC.width, b.bcC.height);
+    g.drawImage(beaconCanvas(shown?.name ?? null), 0, 0);
+    b.bcTex.needsUpdate = true;
+  }
+}
+
+interface PortraitRt {
+  key: string;
+  ps: PortraitScene | null;
+  frames: number;
+}
+
+/** 1등·포즈가 바뀌면 사진 장면을 다시 만들어 몇 프레임 렌더 타깃에 찍는다 */
+function renderPortrait(gl: WebGLRenderer, b: BoardParts, P: PortraitRt, shown: Shown): void {
+  const key = shown ? `${shown.ap}|${shown.color}|${shown.pose}` : 'none';
+  if (key !== P.key) {
+    P.key = key;
+    P.ps?.dispose();
+    P.ps = shown ? createPortraitScene(shown.ap, shown.color) : null;
+    P.frames = 3;
+    b.photo.visible = !!shown;
+  }
+  if (P.frames <= 0 || !P.ps) return;
+  P.frames--;
+  P.ps.pose(shown?.pose ?? 0, 1.2);
+  const prev = gl.getRenderTarget();
+  gl.setRenderTarget(b.rt);
+  gl.clear();
+  gl.render(P.ps.scene, P.ps.camera);
+  gl.setRenderTarget(prev);
+}
+
+export function RhythmPlanet() {
+  const group = useRef<Group>(null);
+  const beacon = useRef<Sprite>(null);
+  const champ = useRhythm((s) => s.champ);
+  const myBest = useRhythm((s) => s.best);
+  const myPose = useRhythm((s) => s.pose);
+  const profile = useGame((s) => s.profile);
+
+  // 1등 표시값(내가 1등이면 지금 프로필·포즈)
+  const shown = useMemo(() => {
+    if (!champ) return null;
+    if (champ.who === 'me') return { ...champ, name: profile.name, ap: lookKey(profile.look), color: profile.color, pose: myPose };
+    return champ;
+  }, [champ, profile, myPose]);
+
+  const built = useMemo(() => {
+    const planetMat = new ShaderMaterial({
+      uniforms: {
+        uSunDir: { value: new Vector3(0, 0, 1) },
+        uFace: { value: new Vector3(0, 1, 0) },
+        uCamPos: { value: new Vector3() },
+        uTime: { value: 0 },
+        uBeat: { value: 0 },
+        uRadius: { value: SPACE.rhythmR },
+        uCenter: { value: new Vector3() },
+      },
+      vertexShader: vert,
+      fragmentShader: planetFrag,
+    });
+    const planet = new Mesh(new SphereGeometry(SPACE.rhythmR, 128, 96), planetMat);
+    planet.frustumCulled = false;
+    // 무대(자리 로컬 그룹)
+    const stage = new Group();
+    const floorMat = new ShaderMaterial({ uniforms: { uBeat: planetMat.uniforms.uBeat }, vertexShader: floorVert, fragmentShader: floorFrag });
+    const floor = new Mesh(new CylinderGeometry(9, 9.4, 0.5, 48), floorMat);
+    floor.position.y = 0.1;
+    stage.add(floor);
+    const rimMat = neonMat('#ff5fa2');
+    const rim = new Mesh(new CylinderGeometry(9.45, 9.45, 0.12, 48, 1, true), rimMat);
+    rim.position.y = 0.36;
+    stage.add(rim);
+    // 스피커 두 탑
+    const cab = new MeshStandardMaterial({ color: '#16121f', roughness: 0.6 });
+    const cone = new MeshStandardMaterial({ color: '#3a3448', roughness: 0.4, metalness: 0.3 });
+    const speakers: Group[] = [];
+    for (const s of [-1, 1]) {
+      const sp = new Group();
+      sp.position.set(s * 12, 0, -4);
+      const box = new Mesh(new BoxGeometry(3.2, 7, 2.4), cab);
+      box.position.y = 3.5;
+      sp.add(box);
+      for (const [y, r] of [
+        [5.2, 0.9],
+        [2.2, 1.25],
+      ] as const) {
+        const c = new Mesh(new CylinderGeometry(r, r * 0.6, 0.3, 24).rotateX(Math.PI / 2), cone);
+        c.position.set(0, y, 1.25);
+        sp.add(c);
+        const ring = new Mesh(new CylinderGeometry(r + 0.08, r + 0.08, 0.08, 24, 1, true).rotateX(Math.PI / 2), neonMat(s < 0 ? '#5fd4d6' : '#9b6bff'));
+        ring.position.set(0, y, 1.3);
+        sp.add(ring);
+      }
+      stage.add(sp);
+      speakers.push(sp);
+    }
+    // 리듬 머신(오락기)
+    const arcade = new Group();
+    arcade.position.set(0, 0, -5);
+    const body = new Mesh(new BoxGeometry(2.4, 3.4, 1.6), new MeshStandardMaterial({ color: '#2b1b4a', roughness: 0.5 }));
+    body.position.y = 1.7;
+    arcade.add(body);
+    const scr = new Mesh(new PlaneGeometry(1.9, 1.3), neonMat('#7fe0ff'));
+    scr.position.set(0, 2.5, 0.81);
+    arcade.add(scr);
+    for (let i = 0; i < 4; i++) {
+      const b = new Mesh(new CylinderGeometry(0.16, 0.16, 0.1, 16), neonMat(['#ff5fa2', '#ffd27a', '#5fd4d6', '#9b6bff'][i]));
+      b.position.set(-0.6 + i * 0.4, 1.45, 0.75);
+      arcade.add(b);
+    }
+    stage.add(arcade);
+    // 전광판: 기둥 두 개 + 틀 + 사진(렌더 타깃) + 글자(캔버스)
+    const board = new Group();
+    board.position.set(0, 0, BOARD.z);
+    const metal = new MeshStandardMaterial({ color: '#2a2633', roughness: 0.4, metalness: 0.6 });
+    for (const s of [-1, 1]) {
+      const p = new Mesh(new BoxGeometry(1.6, BOARD.pillar, 1.6), metal);
+      p.position.set(s * BOARD.w * 0.36, BOARD.pillar / 2, -0.4);
+      board.add(p);
+    }
+    const frame = new Mesh(new BoxGeometry(BOARD.w + 1.6, BOARD.h + 1.6, 1), metal);
+    frame.position.set(0, BOARD.pillar + BOARD.h / 2, -0.6);
+    board.add(frame);
+    const glow = new Mesh(new PlaneGeometry(BOARD.w + 1.2, BOARD.h + 1.2), neonMat('#ff5fa2'));
+    glow.position.set(0, BOARD.pillar + BOARD.h / 2, -0.08);
+    board.add(glow);
+    const rt = new WebGLRenderTarget(512, 512);
+    const photo = new Mesh(new PlaneGeometry(BOARD.h - 1, BOARD.h - 1), new MeshBasicMaterial({ map: rt.texture, toneMapped: false }));
+    photo.position.set(-BOARD.w / 2 + BOARD.h / 2 + 0.2, BOARD.pillar + BOARD.h / 2, 0);
+    board.add(photo);
+    const txtC = textCanvas();
+    const txtTex = new CanvasTexture(txtC);
+    txtTex.colorSpace = SRGBColorSpace;
+    const txtW = BOARD.w - BOARD.h - 0.4;
+    const txt = new Mesh(new PlaneGeometry(txtW, BOARD.h - 1), new MeshBasicMaterial({ map: txtTex, toneMapped: false }));
+    txt.position.set(BOARD.w / 2 - txtW / 2 - 0.6, BOARD.pillar + BOARD.h / 2, 0);
+    board.add(txt);
+    stage.add(board);
+    const bcC = beaconCanvas(null);
+    const bcTex = new CanvasTexture(bcC);
+    bcTex.colorSpace = SRGBColorSpace;
+    return { planet, planetMat, stage, speakers, rt, photo, txtC, txtTex, bcC, bcTex };
+  }, []);
+
+  useEffect(
+    () => () => {
+      built.rt.dispose();
+      built.txtTex.dispose();
+      built.bcTex.dispose();
+    },
+    [built],
+  );
+
+  // 글자·표지 다시 그리기
+  useEffect(() => redrawBoard(built, shown, myBest), [built, shown, myBest]);
+
+  // 사진(렌더 타깃): 1등·포즈가 바뀌면 다시 찍는다
+  const portrait = useMemo<PortraitRt>(() => ({ key: '', ps: null, frames: 0 }), []);
+  useEffect(() => () => portrait.ps?.dispose(), [portrait]);
+  useFrame(({ gl }) => renderPortrait(gl, built, portrait, shown));
+
+  useEffect(() => {
+    const { planet, planetMat, speakers } = built;
+    const U = planetMat.uniforms;
+    const basis = new Matrix4();
+    const ax = [new Vector3(), new Vector3(), new Vector3()];
+    let acc = 1;
+    const offCam = registerSystem(ORDER.camera + 0.4, (_dt, state) => {
+      state.camera.getWorldPosition(U.uCamPos.value as Vector3);
+    });
+    const off = registerSystem(ORDER.player - 0.5, (dt) => {
+      const c = spaceFlight.ctrl.rhythm;
+      planet.position.set(c.x, c.y, c.z);
+      (U.uCenter.value as Vector3).set(c.x, c.y, c.z);
+      const s = bodySpot(c, SPACE.rhythmR, rhythmRt.spot);
+      const gr = group.current;
+      if (gr) {
+        gr.position.set(s.p.x, s.p.y, s.p.z);
+        basis.makeBasis(ax[0].set(s.right.x, s.right.y, s.right.z), ax[1].set(s.up.x, s.up.y, s.up.z), ax[2].set(s.fwd.x, s.fwd.y, s.fwd.z));
+        gr.quaternion.setFromRotationMatrix(basis);
+      }
+      (U.uFace.value as Vector3).set(s.up.x, s.up.y, s.up.z);
+      const sun = spaceFlight.sun;
+      (U.uSunDir.value as Vector3).set(sun.x, sun.y, sun.z);
+      U.uTime.value = engine.time;
+      U.uBeat.value = engine.time / BEAT;
+      // 스피커가 박자에 둥둥
+      const kick = Math.exp(-((engine.time / BEAT) % 1) * 6);
+      for (const sp of speakers) sp.scale.setScalar(1 + kick * 0.04);
+      acc += dt;
+      if (acc < 0.2) return;
+      acc = 0;
+      const me = spaceFlight.ctrl.pos;
+      const d = Math.hypot(me.x - s.p.x, me.y - s.p.y, me.z - s.p.z);
+      const near = d < STAGE.nearDist;
+      const b = beacon.current;
+      if (b) {
+        b.visible = d > 70;
+        const k = d > 2500 ? 0.3 : 0.36;
+        b.scale.set(k, k * (160 / 640), 1);
+      }
+      const km = Math.round(unitsToKm(Math.max(0, d - STAGE.nearDist)));
+      const st = useRhythmUi.getState();
+      if (st.near !== near || st.km !== km) useRhythmUi.setState({ near, km });
+      if (d < STAGE.noticeDist && !rhythmRt.noticed) {
+        rhythmRt.noticed = true;
+        const ch = useRhythm.getState().champ;
+        useGame.getState().pushToast({ title: '🎵 리듬 행성이에요!', sub: ch ? `지금 1등 ${ch.who === 'me' ? '나' : ch.name} · ${ch.score.toLocaleString('ko-KR')}점 · 무대에서 F로 도전` : '무대에서 F로 리듬 게임 · 1등은 전광판에', key: 'rhythm', ttl: 5500 });
+      }
+    });
+    return () => {
+      off();
+      offCam();
+    };
+  }, [built]);
+
+  return (
+    <>
+      <primitive object={built.planet} />
+      <group ref={group}>
+        <primitive object={built.stage} />
+        <sprite ref={beacon} position={[0, BOARD.pillar + BOARD.h + 6, BOARD.z]} renderOrder={4} frustumCulled={false} center={[0.5, 0]}>
+          <spriteMaterial map={built.bcTex} sizeAttenuation={false} transparent depthWrite={false} depthTest={false} toneMapped={false} />
+        </sprite>
+        <pointLight position={[0, 8, 4]} intensity={30} distance={40} decay={1.4} color="#d8b8ff" />
+        <pointLight position={[0, BOARD.pillar + BOARD.h / 2, BOARD.z + 10]} intensity={40} distance={50} decay={1.4} color="#ffffff" />
+        {/* 리듬 머신을 클릭해도 시작 */}
+        <mesh
+          position={[0, 1.7, -5]}
+          onClick={(e) => {
+            e.stopPropagation();
+            startRhythm();
+          }}
+        >
+          <boxGeometry args={[2.6, 3.6, 1.8]} />
+          <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+        </mesh>
+      </group>
+    </>
+  );
+}

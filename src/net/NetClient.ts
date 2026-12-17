@@ -8,6 +8,7 @@
  */
 import { useGame } from '@/src/store/game';
 import { packLook } from '@/src/game/player/appearance';
+import { useRhythm } from '@/src/space/rhythm/rhythmStore';
 import { useNet } from '@/src/store/net';
 import { player, onLocalEmote } from '@/src/game/player/playerState';
 import { travelPitch } from '@/src/game/player/posture';
@@ -116,6 +117,12 @@ class NetClient {
         () => this.sendHello(true),
       ),
     );
+    // 리듬 기록·사진 포즈가 바뀌어도 바로 알린다
+    this.offs.push(
+      useRhythm.subscribe((s, prev) => {
+        if (s.best !== prev.best || s.pose !== prev.pose) this.sendHello(true);
+      }),
+    );
     const onHide = () => this.sendLeave();
     window.addEventListener('pagehide', onHide);
     window.addEventListener('beforeunload', onHide);
@@ -155,7 +162,7 @@ class NetClient {
     if (this.mode !== 'ws') return;
     this.fallbackReason = reason;
     this.log(`ws 3회 연속 실패 → p2p 전환 (${reason})`);
-    useGame.getState().pushToast({ title: '서버에 연결하지 못해 P2P로 전환했어요', tone: 'warn', key: 'net-fallback', ttl: 5000 });
+    // 안내 문구는 띄우지 않는다(P2P로도 잘 연결되어 혼란만 줬다). 진단 패널(?netdebug=1)과 로그에만 남긴다
     // 콜백 안에서 dispose하지 않도록 다음 틱에
     setTimeout(() => {
       if (!this.transport) return;
@@ -164,15 +171,9 @@ class NetClient {
     }, 0);
   }
 
-  /** 서버가 방 하나만 거절(옛 릴레이가 우주 방을 모름). 바다 연결은 유지 */
+  /** 서버가 방 하나만 거절(옛 릴레이가 우주 방을 모름). 바다 연결은 유지, 안내 문구 없이 로그만 */
   private roomRejected(room: string): void {
-    if (room !== SPACE_ROOM) return;
-    useGame.getState().pushToast({
-      title: '우주 서버가 아직 준비되지 않았어요. 바다 친구와는 계속 연결돼 있어요',
-      tone: 'warn',
-      key: 'net-space-rejected',
-      ttl: 6000,
-    });
+    if (room === SPACE_ROOM) this.log('우주 방은 이 서버에서 안 열림(릴레이 재배포 필요). 바다 셀로만 연결');
   }
 
   /** 메인 메뉴·탭 닫기. 멱등 */
@@ -224,7 +225,8 @@ class NetClient {
     if (!force && now - this.lastHello < HELLO_MIN_GAP_MS) return;
     this.lastHello = now;
     const p = useGame.getState().profile;
-    this.send({ t: 'h', id: sessionId, n: p.name, c: p.color, ap: packLook(p.look), v: PROTOCOL_VERSION, cl: p.look.capLogo ?? 0 });
+    const rh = useRhythm.getState();
+    this.send({ t: 'h', id: sessionId, n: p.name, c: p.color, ap: packLook(p.look), v: PROTOCOL_VERSION, cl: p.look.capLogo ?? 0, rb: rh.best, rp: rh.pose });
   }
 
   private receive(raw: unknown, from: string): void {
@@ -260,6 +262,9 @@ class NetClient {
         {
           const g = remotePeers.get(e.peer.id);
           if (g) g.color = e.peer.color;
+          // 리듬 행성 기록: 지금까지 본 1등보다 높으면 전광판에
+          const pr = e.peer;
+          if (pr.rb > 0) useRhythm.getState().seen({ who: pr.id, name: pr.name, ap: pr.ap, color: pr.color, score: pr.rb, pose: pr.rp, at: Date.now() });
         }
         break;
       case 'chat':

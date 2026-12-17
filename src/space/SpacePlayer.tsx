@@ -23,6 +23,9 @@ import { spaceSfx } from './audio/spaceSfx';
 import { LAYOUT, photoActive, photoT, rabbitRt, spotToWorld, usePhoto } from './moonRabbits/rabbitState';
 import { applyPhotoPose } from './moonRabbits/photoPoses';
 import { raceActive } from './mars/elonState';
+import { rhythmActive } from './rhythm/rhythmUi';
+import { useMedal } from './rhythm/useMedal';
+import { iAmChampion, useRhythm } from './rhythm/rhythmStore';
 import { engine } from '@/src/game/engine';
 import { Matrix4, Quaternion, Vector3 } from 'three';
 
@@ -45,6 +48,8 @@ export function SpacePlayer() {
   const rig = useMemo(() => createSwimmer(lookToAppearance(profile.look), profile.color), [lookKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const anim = useMemo(() => new SwimAnimator(Stroke.Float), []);
   useEffect(() => rig.setColor(profile.color), [rig, profile.color]);
+  // 리듬 행성 1등이면 금메달
+  useMedal(rig, useRhythm(iAmChampion));
   // rig.dispose()(= removeFromParent)를 effect cleanup에서 부르지 않는다: StrictMode의 가짜 언마운트 때
   // 씬에서 빠진 채 다시 붙지 않아 캐릭터가 사라졌다. <primitive>가 언마운트 때 알아서 떼어 낸다.
   useEffect(() => {
@@ -71,7 +76,7 @@ export function SpacePlayer() {
           return;
         }
         // 테슬라 레이스 중엔 그 자리에 멈춰 있는다(키 입력은 레이스 화면이 쓴다)
-        if (raceActive()) {
+        if (raceActive() || rhythmActive()) {
           ctrl.vel.x = ctrl.vel.y = ctrl.vel.z = 0;
           ctrl.speed = 0;
           ctrl.cruising = ctrl.sprinting = false;
@@ -82,11 +87,12 @@ export function SpacePlayer() {
           const toast = useGame.getState().pushToast;
           if (e === 'cruiseOn') toast({ title: '🚀 돌진!', sub: 'Q나 S로 멈춰요', key: 'space-cruise', ttl: 2200 });
           else if (e === 'cruiseMoon') toast({ title: '🌙 달이 가까워서 돌진을 멈췄어요', key: 'space-cruise-moon', ttl: 2500 });
+          else if (e === 'cruiseRhythm') toast({ title: '🎵 리듬 행성이 가까워서 돌진을 멈췄어요', key: 'space-cruise-rhythm', ttl: 2500 });
           else if (e === 'cruiseWakppu') toast({ title: '🫧 왁뿌 행성이 가까워서 돌진을 멈췄어요', key: 'space-cruise-wakppu', ttl: 2500 });
           else if (e === 'cruiseMars') toast({ title: '🔴 화성이 가까워서 돌진을 멈췄어요', key: 'space-cruise-mars', ttl: 2500 });
           else if (e === 'land' && ctrl.ground !== 'wakppu')
             toast({
-              title: ctrl.ground === 'mars' ? '🔴 화성에 내려왔어요!' : '🌙 달에 내려왔어요!',
+              title: ctrl.ground === 'mars' ? '🔴 화성에 내려왔어요!' : ctrl.ground === 'rhythm' ? '🎵 리듬 행성에 내려왔어요!' : '🌙 달에 내려왔어요!',
               sub: 'WASD 걷기 · Space 점프 · Space 꾹 누르면 다시 우주로',
               key: 'moon-land',
               ttl: 4500,

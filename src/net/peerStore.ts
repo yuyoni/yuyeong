@@ -28,6 +28,9 @@ export interface RemotePeer {
   color: string;
   /** 외형 키(appearance.apWithLogo: 패킹 외형 + 수영모 로고). appearanceFromAp로 푼다 */
   ap: number;
+  /** 리듬 행성 최고 점수·금메달 사진 포즈 */
+  rb: number;
+  rp: number;
   hasHello: boolean;
   snaps: SnapshotBuffer;
   /** 우주에 있을 때의 스냅샷(바다 snaps와 동시에 차지 않는다: 한쪽이 오면 다른 쪽을 비운다) */
@@ -75,6 +78,8 @@ export class PeerStore {
         name: DEFAULT_PEER_NAME,
         color: DEFAULT_PEER_COLOR,
         ap: hashString(id) >>> 0,
+        rb: 0,
+        rp: 0,
         hasHello: false,
         snaps: new SnapshotBuffer(),
         space: new SpaceSnapshotBuffer(),
@@ -127,6 +132,8 @@ export class PeerStore {
         p.color = msg.c;
         // 외형 키 = 패킹 외형 + 수영모 로고(appearance.apWithLogo). 아바타는 이 키가 바뀌면 다시 만든다
         if (msg.ap >= 0) p.ap = apWithLogo(msg.ap, msg.cl ?? 0);
+        p.rb = msg.rb ?? 0;
+        p.rp = msg.rp ?? 0;
         p.hasHello = true;
         out.push({ kind: 'hello', peer: p });
         return out;
