@@ -245,6 +245,34 @@ describe('왁뿌 소리(빠삭·빠자작·뽀드득)', () => {
     }
     expect(band('crunch').above5).toBeLessThan(band('shell').above5);
   });
+  it('사박사박(부순 비스킷): 음이 없고, 바삭보다 낮고 부드럽고, 0.15초 넘게 이어지고, 앞이 부드럽게 커진다', () => {
+    const r0 = mulberry32(9);
+    const white = new Float32Array(SR);
+    for (let i = 0; i < white.length; i++) white[i] = (r0() * 2 - 1) * Math.exp(-i / 4000);
+    const r = mulberry32(5);
+    const sig = [0.3, 0.6, 1].map((k) => renderCrack('crumble', k, SR, r));
+    expect(sig.every((x) => x.every(Number.isFinite))).toBe(true);
+    expect(shortTonal(sig)).toBeLessThan(shortTonal([white]) * 0.85);
+    const rs = mulberry32(5);
+    const shellSp = avgSpectrum([0.3, 0.6, 1].map((k) => renderCrack('shell', k, SR, rs)));
+    expect(shareAbove(avgSpectrum(sig), SR, 5000)).toBeLessThan(shareAbove(shellSp, SR, 5000) - 0.2);
+    for (const x of sig) {
+      expect(x.length / SR).toBeGreaterThan(0.15);
+      // 처음 10ms는 가장 큰 곳보다 작다(눌리며 커짐)
+      expect(Math.max(...x.slice(0, SR * 0.01).map(Math.abs))).toBeLessThan(0.7);
+    }
+  });
+  it('솜사탕: 유리 같은 딸랑 없이 사박사박 위주, 높이는 그대로', () => {
+    const cc = WAKPPU_TYPES[typeIndex('cottoncandy')].sound;
+    for (const kind of ['step', 'big', 'snap', 'pop'] as const) {
+      const plan = crackPlan(kind, 0.5, mulberry32(4), cc);
+      expect(plan.some((l) => l.voice === 'tinkle')).toBe(false);
+      expect(plan.some((l) => l.voice === 'crumble')).toBe(true);
+      const vol = (v: CrackVoice) => plan.filter((l) => l.voice === v).reduce((x, l) => x + l.vol, 0);
+      if (kind === 'step') expect(vol('crumble')).toBeGreaterThan(vol('shell') + vol('snap'));
+      for (const l of plan) expect(l.rate).toBeLessThan(1.05);
+    }
+  });
   it('딸랑은 밝고, 톡은 짧다(40ms 안에 거의 다 끝남 = 물기 없음)', () => {
     const tk = renderCrack('tinkle', 0.6, SR, mulberry32(2));
     expect(tk.every(Number.isFinite)).toBe(true);
