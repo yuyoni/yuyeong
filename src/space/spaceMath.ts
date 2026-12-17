@@ -26,6 +26,9 @@ export const SPACE = {
   /** 왁뿌 행성: 중심 거리/반지름(u). 달과 화성 사이 거리 */
   wakppuDist: 2700,
   wakppuR: 240,
+  /** 리듬 행성: 중심 거리/반지름(u) */
+  rhythmDist: 3000,
+  rhythmR: 230,
   /** 별자리 조각을 둘 수 있는 가장 먼 거리(u) */
   maxFragDist: 4200,
   /** 이동 속도(u/s). cruise: Q 돌진 */
@@ -142,10 +145,18 @@ export function wakppuCenter(out: Vec3): Vec3 {
   return positionAbove(WAKPPU_GEO, SPACE.wakppuDist - SPACE.earthR, out);
 }
 
+/** 리듬 행성 중심: 인도양 남쪽 상공(남위 40°, 동경 60°). 지구 쪽 면에 리듬 게임 무대와 1등 전광판 */
+export const RHYTHM_GEO: Geo = { lat: -40, lon: 60 };
+
+export function rhythmCenter(out: Vec3): Vec3 {
+  return positionAbove(RHYTHM_GEO, SPACE.rhythmDist - SPACE.earthR, out);
+}
+
 /** 걸을 수 있는 천체 */
-export type Ground = 'moon' | 'mars' | 'wakppu';
-export const GROUNDS: readonly Ground[] = ['moon', 'mars', 'wakppu'];
-export const groundRadius = (g: Ground): number => (g === 'mars' ? SPACE.marsR : g === 'wakppu' ? SPACE.wakppuR : SPACE.moonR);
+export type Ground = 'moon' | 'mars' | 'wakppu' | 'rhythm';
+export const GROUNDS: readonly Ground[] = ['moon', 'mars', 'wakppu', 'rhythm'];
+const GROUND_R: Record<Ground, number> = { moon: SPACE.moonR, mars: SPACE.marsR, wakppu: SPACE.wakppuR, rhythm: SPACE.rhythmR };
+export const groundRadius = (g: Ground): number => GROUND_R[g];
 
 /**
  * 구 표면 위 지역 좌표계(오른쪽 R, 위 n, 뒤 B = R × n). 카메라 yaw/pitch를 이 기준으로 해석하면

@@ -8,6 +8,7 @@ import { BookOpen, Cloud, Globe, Map as MapIcon, Rocket, Settings, Stamp } from 
 import { useGame } from '@/src/store/game';
 import { useNet } from '@/src/store/net';
 import { Minimap } from './Minimap';
+import { SpaceMinimap } from '@/src/space/map/SpaceMinimap';
 import { Compass } from './Compass';
 import { IconButton } from './components/controls';
 import { HelpPopover } from './HelpPopover';
@@ -31,6 +32,7 @@ export function TopRightBar({ compact, realm = 'ocean', skyMode = false, onCycle
 
   return (
     <div className="pointer-events-none fixed right-0 top-0 z-10 flex flex-col items-end gap-2 p-[max(12px,env(safe-area-inset-top))] sm:p-5">
+      {space && <SpaceMinimap size={Math.round(w * 0.82)} />}
       {!space && (
         <div className="relative">
           <Minimap width={w} height={w / 2} />
@@ -65,7 +67,7 @@ export function TopRightBar({ compact, realm = 'ocean', skyMode = false, onCycle
             <Cloud size={18} />
           </IconButton>
         )}
-        <IconButton label="세계 지도 (M)" active={panels.map} onClick={() => togglePanel('map')}>
+        <IconButton label={space ? '우주 지도 (M)' : '세계 지도 (M)'} active={panels.map} onClick={() => togglePanel('map')}>
           <MapIcon size={18} />
         </IconButton>
         <IconButton label="도감 (B)" active={panels.dex} onClick={() => (panels.dex ? togglePanel('dex', false) : openDex(space ? 'stars' : 'sea'))}>

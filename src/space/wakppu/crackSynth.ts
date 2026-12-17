@@ -3,11 +3,13 @@
  * 노이즈를 좁은 필터에 통과시키면 딸깍이 뭉개져 물소리(찰박)처럼 들려서, 파형을 직접 만든다.
  *  - snap  "빠삭!": 1~3ms 날카로운 "빠"(미분 노이즈 + 3~5kHz 짧은 공명) + 8ms 뒤 마른 "삭"(고역 쉬익, 25ms)
  *  - crackle "빠자작": 0.15~0.5초 동안 아주 짧은(0.3~1.5ms) 딸깍 수십 개 + 굵은 금 2~4개, 앞쪽이 촘촘
- *  - crunch "뽀드득"(눈 밟는 소리): 1~4ms 알갱이 수백 개(1.2~5kHz 공명)를 2~3덩어리(뽀-드-득)로 밀도 있게
+ *  - crunch "뽀드득"(눈 밟는 소리): 1~4ms 알갱이 수백 개(1.5~5kHz 공명)를 2~3덩어리(뽀-드-득)로 밀도 있게
+ *  - shell "바사삭"(마른 달걀껍질 부수기): 첫 "크릭"(5~8kHz 날카로운 딱 2~3번) → 얇은 조각이 3~10kHz로
+ *    잘게 부서지는 소리가 빠르게 쏟아지다 줄고 → 떨어진 조각 몇 개가 톡톡
  * 물기(저역 출렁임) 없이 마른 소리만 낸다.
  */
 
-export type CrackVoice = 'snap' | 'crackle' | 'crunch';
+export type CrackVoice = 'snap' | 'crackle' | 'crunch' | 'shell';
 
 /** 첫 미분(고역 강조): 연속 노이즈 차이 */
 function hiNoise(rng: () => number, prev: { v: number }): number {
@@ -63,12 +65,12 @@ function snap(sr: number, k: number, rng: () => number): Float32Array {
   const out = new Float32Array(Math.floor(sr * (0.07 + 0.04 * k)));
   const prev = { v: 0 };
   // 빠: 처음 2~3ms 강한 미분 노이즈 + 짧은 공명 "딱"
-  const f = 2800 + rng() * 1600;
+  const f = 3800 + rng() * 2200;
   for (let i = 0; i < out.length; i++) {
     const t = i / sr;
-    const e = Math.exp(-t / 0.0022);
+    const e = Math.exp(-t / 0.0018);
     out[i] += hiNoise(rng, prev) * e * 1.4;
-    out[i] += Math.sin(2 * Math.PI * f * t) * Math.exp(-t / 0.004) * 0.45;
+    out[i] += Math.sin(2 * Math.PI * f * t) * Math.exp(-t / 0.003) * 0.4;
   }
   // 바로 뒤 잔금 3~6개(0~10ms): "빠" 를 거칠게
   const n = 3 + Math.floor(rng() * 4);
@@ -145,10 +147,45 @@ function crunch(sr: number, k: number, rng: () => number): Float32Array {
   return normalize(out, 1);
 }
 
+/** 바사삭(마른 달걀껍질) */
+function shell(sr: number, k: number, rng: () => number): Float32Array {
+  const span = 0.11 + 0.2 * k;
+  const tail = 0.12 + 0.12 * k;
+  const out = new Float32Array(Math.floor(sr * (span + tail + 0.02)));
+  // 크릭: 4ms 안에 아주 높은 딱 2~3번
+  const n0 = 2 + (rng() < 0.5 ? 1 : 0);
+  for (let j = 0; j < n0; j++) {
+    const at = Math.floor(sr * rng() * 0.004);
+    tick(out, sr, at, 0.0004, 1.1, rng);
+    grain(out, sr, at, 0.0015, 5000 + rng() * 3000, 350, 1.4, rng);
+  }
+  // 부서짐: 얇은 조각 핑(높은 공명, 짧게). 밀도는 빠르게 올라갔다가 지수로 줄어든다
+  const rate0 = 1300 + 1200 * k;
+  let t = 0.002;
+  while (t < span) {
+    const x = t / span;
+    const dens = rate0 * Math.min(1, x / 0.08) * Math.exp(-x * 2.6) + 60;
+    t += -Math.log(1 - rng() * 0.999) / dens;
+    if (t >= span) break;
+    const at = Math.floor(t * sr);
+    const a = Math.pow(rng(), 2.4) * (1 - x * 0.55);
+    if (rng() < 0.8) grain(out, sr, at, 0.0006 + rng() * 0.0016, 3000 + rng() * 7000, 300 + rng() * 700, a * 1.2, rng);
+    else tick(out, sr, at, 0.0003 + rng() * 0.0005, a, rng);
+  }
+  // 떨어진 조각: 드문드문 톡
+  const late = 2 + Math.floor(rng() * (3 + 3 * k));
+  for (let j = 0; j < late; j++) {
+    const at = Math.floor(sr * (span + rng() * tail));
+    grain(out, sr, at, 0.001, 4000 + rng() * 5000, 400, 0.15 + rng() * 0.25, rng);
+  }
+  return normalize(out, 1);
+}
+
 export function renderCrack(voice: CrackVoice, intensity: number, sampleRate: number, rng: () => number): Float32Array {
   const k = Math.max(0, Math.min(1, intensity));
   if (voice === 'snap') return snap(sampleRate, k, rng);
   if (voice === 'crackle') return crackle(sampleRate, k, rng);
+  if (voice === 'shell') return shell(sampleRate, k, rng);
   return crunch(sampleRate, k, rng);
 }
 
@@ -163,37 +200,42 @@ export interface CrackLayer {
 }
 
 /**
- * 상황별 소리 구성(순수).
- *  - step: 뽀드득이 기본, 60%는 빠삭이 섞이고, 빨리 걸을수록 빠자작 꼬리가 붙는다
- *  - big(점프 착지·내려앉기): 빠삭! + 빠자작 + 뽀드득
- *  - snap(커다란 왁뿌볼에 금): 빠삭! + 짧은 빠자작
- *  - pop(왁뿌볼 와장창): 빠삭! + 긴 빠자작
+ * 상황별 소리 구성(순수). 바탕은 마른 달걀껍질 "바사삭"(shell).
+ *  - step: 바사삭 + 옅은 뽀드득, 40%는 빠삭이 섞이고, 빨리 달릴수록 더 크게·빠자작 꼬리
+ *  - big(점프 착지·내려앉기): 빠삭! + 큰 바사삭 + 빠자작 + 뽀드득
+ *  - snap(커다란 왁뿌볼에 금): 빠삭! + 바사삭
+ *  - pop(왁뿌볼 와장창): 빠삭! + 긴 바사삭 + 빠자작 + 한 번 더 빠삭
  */
 export function crackPlan(kind: 'step' | 'big' | 'snap' | 'pop', loud: number, rng: () => number): CrackLayer[] {
   const v = Math.max(0, Math.min(1, loud));
   switch (kind) {
     case 'step': {
-      const out: CrackLayer[] = [{ voice: 'crunch', intensity: 0.3 + v * 0.6, delay: 0, vol: 0.55 + v * 0.35 }];
-      if (rng() < 0.6 || v > 0.6) out.push({ voice: 'snap', intensity: v, delay: rng() * 0.03, vol: 0.35 + v * 0.45 });
-      if (v > 0.4 && rng() < 0.5 + v * 0.4) out.push({ voice: 'crackle', intensity: v * 0.6, delay: 0.02 + rng() * 0.03, vol: 0.3 + v * 0.3 });
+      const out: CrackLayer[] = [
+        { voice: 'shell', intensity: 0.25 + v * 0.6, delay: 0, vol: 0.6 + v * 0.35 },
+        { voice: 'crunch', intensity: 0.3 + v * 0.4, delay: 0.004, vol: 0.22 + v * 0.15 },
+      ];
+      if (rng() < 0.4 || v > 0.6) out.push({ voice: 'snap', intensity: v, delay: rng() * 0.02, vol: 0.3 + v * 0.4 });
+      if (v > 0.5 && rng() < 0.3 + v * 0.4) out.push({ voice: 'crackle', intensity: v * 0.5, delay: 0.02 + rng() * 0.03, vol: 0.22 + v * 0.2 });
       return out;
     }
     case 'big':
       return [
         { voice: 'snap', intensity: 1, delay: 0, vol: 1 },
-        { voice: 'crackle', intensity: 0.85 + v * 0.15, delay: 0.012, vol: 0.85 },
-        { voice: 'crunch', intensity: 1, delay: 0.03, vol: 0.6 },
+        { voice: 'shell', intensity: 1, delay: 0.004, vol: 1 },
+        { voice: 'crackle', intensity: 0.7 + v * 0.3, delay: 0.015, vol: 0.55 },
+        { voice: 'crunch', intensity: 1, delay: 0.03, vol: 0.35 },
       ];
     case 'snap':
       return [
-        { voice: 'snap', intensity: 0.7 + v * 0.3, delay: 0, vol: 0.95 },
-        { voice: 'crackle', intensity: 0.35, delay: 0.015, vol: 0.45 },
+        { voice: 'snap', intensity: 0.7 + v * 0.3, delay: 0, vol: 0.9 },
+        { voice: 'shell', intensity: 0.5 + v * 0.3, delay: 0.006, vol: 0.75 },
       ];
     case 'pop':
       return [
         { voice: 'snap', intensity: 1, delay: 0, vol: 1 },
-        { voice: 'crackle', intensity: 1, delay: 0.01, vol: 1 },
-        { voice: 'snap', intensity: 0.8, delay: 0.09 + rng() * 0.05, vol: 0.7 },
+        { voice: 'shell', intensity: 1, delay: 0.005, vol: 1 },
+        { voice: 'crackle', intensity: 1, delay: 0.012, vol: 0.6 },
+        { voice: 'snap', intensity: 0.8, delay: 0.09 + rng() * 0.05, vol: 0.6 },
       ];
   }
 }

@@ -4,6 +4,7 @@
  */
 import { CAP_COLORS, CHAT, LAT_LIMIT } from '@/src/lib/constants';
 import { isCapLogo, parseSeed } from '@/src/game/player/appearance';
+import { validPose, validScore } from '@/src/space/rhythm/rhythmStore';
 import type { EmoteKind } from '@/src/game/player/swimAnimation';
 
 /** 2: hello의 ap가 비트 패킹된 명시적 외형(상위 4비트 0xA). 태그가 없으면 예전 시드 */
@@ -20,6 +21,9 @@ export interface HelloMsg {
   v: number;
   /** 수영모 로고(CAP_LOGOS 인덱스, 없으면 0). 옛 클라이언트는 이 필드를 무시한다 */
   cl?: number;
+  /** 리듬 행성 최고 점수(0..RHYTHM_MAX)와 금메달 사진 포즈(0..4). 없으면 0 */
+  rb?: number;
+  rp?: number;
 }
 /** hello 요청: to(sessionId)에게 hello를 다시 보내 달라 */
 export interface HelloReqMsg {
@@ -130,7 +134,7 @@ export function parseMsg(raw: unknown): ParseResult {
       if (typeof v.n !== 'string') return fail('shape');
       const n = cleanText(v.n);
       if (n.length < 2 || n.length > 12) return fail('text');
-      return { ok: true, msg: { t: 'h', id, n, c: paletteColor(v.c), ap: parseSeed(v.ap) ?? -1, v: int(v.v, 0, 1000) ? v.v : 0, cl: isCapLogo(v.cl) ? v.cl : 0 } };
+      return { ok: true, msg: { t: 'h', id, n, c: paletteColor(v.c), ap: parseSeed(v.ap) ?? -1, v: int(v.v, 0, 1000) ? v.v : 0, cl: isCapLogo(v.cl) ? v.cl : 0, rb: validScore(v.rb) ? v.rb : 0, rp: validPose(v.rp) ? v.rp : 0 } };
     }
     case 'r':
       if (!isSessionId(v.to)) return fail('id');

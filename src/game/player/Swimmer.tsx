@@ -472,6 +472,8 @@ export interface SwimmerRig {
   root: Group;
   /** 머리 꼭대기 근처(이모트/태그 기준점) */
   headTop: Object3D;
+  /** 가슴 앞(메달 등 장식 기준점, 척추를 따라 움직인다). 정면 −Z */
+  chest: Object3D;
   /** 포즈 적용(바디 방향은 별도 setBody). rootY는 월드 위 방향 */
   applyPose(p: Pose): void;
   /**
@@ -508,6 +510,10 @@ export function createSwimmer(ap: Appearance, color: string): SwimmerRig {
   const spine = joint(pelvis, 0, BODY.spinePivot, 0);
   const upperMesh = part(geo.upper, skin, 0, -BODY.spinePivot, 0);
   spine.add(upperMesh);
+  // 가슴 앞 표면(몸통 프로파일 y 0.32, 반지름 0.2 × 앞뒤 비율 0.75)
+  const chest = new Object3D();
+  chest.position.set(0, 0.32 - BODY.spinePivot, -0.155 * shape.w);
+  spine.add(chest);
 
   // 머리: 구 자체에 얼굴 텍스처(정면 −Z = UV u 0.75)
   const head = joint(spine, 0, BODY.neckTop - BODY.spinePivot, 0);
@@ -602,6 +608,7 @@ export function createSwimmer(ap: Appearance, color: string): SwimmerRig {
   return {
     root,
     headTop,
+    chest,
     meshCount,
     applyPose(p) {
       bodyPitch = p[P.bodyPitch];

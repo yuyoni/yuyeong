@@ -34,6 +34,7 @@ import { NetDebugPanel } from '@/src/ui/NetDebugPanel';
 import { net } from '@/src/net/NetClient';
 import { Toasts } from '@/src/ui/Toasts';
 import { WorldMap } from '@/src/ui/WorldMap';
+import { SpaceMap } from '@/src/space/map/SpaceMap';
 import { Passport } from '@/src/ui/Passport';
 import { Settings } from '@/src/ui/Settings';
 import { Dex } from '@/src/ui/Dex';
@@ -343,6 +344,7 @@ function Game() {
       {screen === 'playing' && (
         <>
           <WorldMap />
+          <SpaceMap />
           <Passport />
           <Dex />
           <Settings />

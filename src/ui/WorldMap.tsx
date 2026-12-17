@@ -14,6 +14,7 @@ import { engine } from '@/src/game/engine';
 import { player } from '@/src/game/player/playerState';
 import { remotePeers } from '@/src/net/peerRegistry';
 import { useGame } from '@/src/store/game';
+import { useRealm } from '@/src/space/flightState';
 import { formatKm, usePassport } from '@/src/store/passport';
 import { IconButton, useFocusTrap } from './components/controls';
 import { clampView, zoomAt } from '@/src/lib/mapView';
@@ -46,7 +47,10 @@ function buildVisitedOverlay(visited: Set<number>): HTMLCanvasElement | null {
 }
 
 export function WorldMap() {
-  const open = useGame((s) => s.panels.map);
+  // 우주에서는 우주 지도(SpaceMap)가 대신 열린다
+  const mapOpen = useGame((s) => s.panels.map);
+  const inSpace = useRealm((s) => s.realm === 'space');
+  const open = mapOpen && !inSpace;
   const togglePanel = useGame((s) => s.togglePanel);
   const stamps = usePassport((s) => s.stamps);
   const km = usePassport((s) => s.distanceKm);

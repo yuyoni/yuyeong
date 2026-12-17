@@ -49,5 +49,6 @@ export const STORAGE_KEYS = {
   starbook: 'yuyeong.starbook',
   dex: 'yuyeong.dex',
   rewards: 'yuyeong.rewards',
+  rhythm: 'yuyeong.rhythm',
   lastPos: 'yuyeong.lastPos',
 } as const;
