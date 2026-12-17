@@ -262,6 +262,21 @@ describe('왁뿌 소리(빠삭·빠자작·뽀드득)', () => {
       expect(Math.max(...x.slice(0, SR * 0.01).map(Math.abs))).toBeLessThan(0.7);
     }
   });
+  it('오로라: 솜사탕처럼 사박사박 바탕이지만 똑같지 않다(조금 높고, 바삭이 더 섞이고, 딸랑 없음)', () => {
+    const au = WAKPPU_TYPES[typeIndex('aurora')].sound;
+    const cc = WAKPPU_TYPES[typeIndex('cottoncandy')].sound;
+    expect(JSON.stringify(au)).not.toBe(JSON.stringify(cc));
+    expect(au.pitch).toBeGreaterThan(cc.pitch);
+    expect(au.shell).toBeGreaterThan(cc.shell);
+    for (const kind of ['step', 'big', 'snap', 'pop'] as const) {
+      const plan = crackPlan(kind, 0.5, mulberry32(4), au);
+      expect(plan.some((l) => l.voice === 'tinkle')).toBe(false);
+      expect(plan.some((l) => l.voice === 'crumble')).toBe(true);
+    }
+    const step = crackPlan('step', 0.5, mulberry32(4), au);
+    const vol = (v: CrackVoice) => step.filter((l) => l.voice === v).reduce((x, l) => x + l.vol, 0);
+    expect(vol('crumble')).toBeGreaterThan(vol('shell'));
+  });
   it('솜사탕: 유리 같은 딸랑 없이 사박사박 위주, 높이는 그대로', () => {
     const cc = WAKPPU_TYPES[typeIndex('cottoncandy')].sound;
     for (const kind of ['step', 'big', 'snap', 'pop'] as const) {
@@ -287,7 +302,7 @@ describe('왁뿌 소리(빠삭·빠자작·뽀드득)', () => {
     expect(new Set(sig).size).toBe(WAKPPU_TYPES.length);
     for (const t of WAKPPU_TYPES) expect(t.sound.pitch).toBeGreaterThan(0.5);
   });
-  it('종류별 구성 차이: 초코는 낮고 톡, 바다소금은 뽀드득 위주, 오로라는 딸랑, 레몬은 초코보다 높다', () => {
+  it('종류별 구성 차이: 초코는 낮고 톡, 바다소금은 뽀드득 위주, 무지개는 딸랑, 레몬은 초코보다 높다', () => {
     const plan = (id: string) => crackPlan('step', 0.5, mulberry32(3), WAKPPU_TYPES[typeIndex(id)].sound);
     const vol = (ls: ReturnType<typeof plan>, v: CrackVoice) => ls.filter((l) => l.voice === v).reduce((a, l) => a + l.vol, 0);
     const choco = plan('choco');
@@ -295,7 +310,7 @@ describe('왁뿌 소리(빠삭·빠자작·뽀드득)', () => {
     expect(choco[0].rate).toBeLessThan(0.8);
     const salt = plan('seasalt');
     expect(vol(salt, 'crunch')).toBeGreaterThan(vol(salt, 'shell'));
-    expect(plan('aurora').some((l) => l.voice === 'tinkle')).toBe(true);
+    expect(plan('rainbow').some((l) => l.voice === 'tinkle')).toBe(true);
     expect(plan('lemon')[0].rate).toBeGreaterThan(choco[0].rate + 0.4);
     // 기본(종류 모름)은 예전 구성 그대로
     expect(crackPlan('snap', 0.5, mulberry32(1), DEFAULT_PROFILE).map((l) => l.voice)).toEqual(['snap', 'shell']);
