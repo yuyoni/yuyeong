@@ -7,6 +7,7 @@ import { DEFAULT_PROFILE, crackPlan, renderCrack, type CrackVoice } from '@/src/
 import { WAKPPU_TYPES, ZONE_COUNT, buildBalls, buildZones, typeAt, typeIndex, zoneAt } from '@/src/space/wakppu/wakppuTypes';
 import { pickVoice } from '@/src/space/voice';
 import { mulberry32 } from '@/src/game/player/appearance';
+import { avgSpectrum, shareAbove, shortTonal } from './helpers/spectrum';
 
 const v = (): Vec3 => ({ x: 0, y: 0, z: 0 });
 const dist = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
@@ -161,13 +162,41 @@ describe('왁뿌 소리(빠삭·빠자작·뽀드득)', () => {
     expect(x.length / SR).toBeGreaterThan(0.12);
     expect(energy(x, Math.floor(SR * 0.04)) / energy(x)).toBeGreaterThan(0.3);
   });
-  it('바사삭(달걀껍질): 뽀드득보다 밝고(높은 조각), 첫 크릭이 가장 세고, 떨어진 조각 꼬리가 있다', () => {
+  it('바삭(달걀껍질): 뽀드득보다 밝고, 첫 파열이 가장 세고, 뒤에 부스러기가 남는다', () => {
     const sh = renderCrack('shell', 0.6, SR, mulberry32(4));
     const cr = renderCrack('crunch', 0.6, SR, mulberry32(4));
     expect(zcr(sh)).toBeGreaterThan(zcr(cr));
-    expect(Math.max(...sh.slice(0, SR * 0.006).map(Math.abs))).toBeCloseTo(1, 5);
-    const spanEnd = Math.floor(SR * (0.11 + 0.2 * 0.6));
-    expect(energy(sh, spanEnd)).toBeGreaterThan(0);
+    expect(Math.max(...sh.slice(0, SR * 0.004).map(Math.abs))).toBeCloseTo(1, 5);
+    expect(energy(sh, Math.floor(SR * 0.05))).toBeGreaterThan(0);
+  });
+  it('물방울처럼 "음"이 나지 않는다: 짧은 구간 음높이 돌출도가 백색 잡음보다 작다(딸랑만 예외)', () => {
+    const r0 = mulberry32(9);
+    const white = new Float32Array(SR);
+    for (let i = 0; i < white.length; i++) white[i] = (r0() * 2 - 1) * Math.exp(-i / 4000);
+    const base = shortTonal([white]);
+    for (const v of ['shell', 'snap', 'crackle', 'crunch'] as CrackVoice[]) {
+      const r = mulberry32(5);
+      const sig = [0.3, 0.6, 1].map((k) => renderCrack(v, k, SR, r));
+      expect(shortTonal(sig)).toBeLessThan(base * 0.85);
+    }
+    // 톡은 낮은 대역이라 측정 범위 가장자리가 튀어 보이지만 백색 잡음보다는 작다(사인 울림 없음)
+    expect(shortTonal([0.3, 0.6, 1].map((k) => renderCrack('tok', k, SR, mulberry32(6))))).toBeLessThan(base);
+    // 비교: 딸랑은 일부러 유리처럼 맑은 음
+    expect(shortTonal([renderCrack('tinkle', 0.6, SR, mulberry32(5))])).toBeGreaterThan(base * 3);
+  });
+  it('바삭함 = 높고 넓은 파열음: 바삭·빠삭은 5kHz 위가 절반 넘고, 12kHz 위(치익)는 절반 안. 뽀드득은 더 낮게', () => {
+    const band = (v: CrackVoice) => {
+      const r = mulberry32(5);
+      const sp = avgSpectrum([0.3, 0.6, 1].map((k) => renderCrack(v, k, SR, r)));
+      return { above5: shareAbove(sp, SR, 5000), above12: shareAbove(sp, SR, 12000), above2: shareAbove(sp, SR, 2000) };
+    };
+    for (const v of ['shell', 'snap'] as CrackVoice[]) {
+      const b = band(v);
+      expect(b.above5).toBeGreaterThan(0.55);
+      expect(b.above12).toBeLessThan(0.5);
+      expect(b.above2).toBeGreaterThan(0.9);
+    }
+    expect(band('crunch').above5).toBeLessThan(band('shell').above5);
   });
   it('딸랑은 밝고, 톡은 짧다(40ms 안에 거의 다 끝남 = 물기 없음)', () => {
     const tk = renderCrack('tinkle', 0.6, SR, mulberry32(2));
