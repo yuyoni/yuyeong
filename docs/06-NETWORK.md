@@ -118,3 +118,10 @@ OceanCell (Durable Object, Hibernation WebSocket API)
 - 수동(2026-12-16 확인): `npm run server:dev` + `NEXT_PUBLIC_WS_URL=ws://localhost:8787 npm run dev`
   - 같은 브라우저 두 탭 + 시크릿 창: 마지막 입수 후 0.3초 안에 서로 보임(hello·위치 포함), 채팅·이모트 전달, 닫은 탭은 0.3초 안에 사라짐(leave). leave가 유실돼도 6초 만료.
   - 릴레이를 끈 상태: 약 3초 뒤 P2P 전환 토스트, 두 창이 P2P로 약 5.5초 만에 연결(host 후보).
+
+## 바다·하늘 / 우주 분리
+- 바다와 하늘은 같은 10° 셀 방(내 위치 2×2 구독, 현재 셀 발행)을 쓴다.
+- 우주는 `SPACE_ROOM` 하나만 구독·발행한다(`cells.realmRooms`). 바다 셀과 섞지 않는다.
+- 세계를 옮길 때(`NetClient.setRealm`): 지금 방에 leave를 보내고, 내 화면의 사람 목록을 비운 뒤, 유예 없이 새 방으로 옮겨 hello를 보낸다.
+- 옮기는 순간 늦게 도착한 다른 세계의 상태 메시지(바다 `s` / 우주 `S`)는 버린다(`stateFitsRealm`, 진단 drop 사유 `realm`).
+- HUD 인원: 바다·하늘 `주변 N명`, 우주 `우주 N명`.

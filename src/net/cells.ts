@@ -67,6 +67,13 @@ export function isCellId(id: string): boolean {
  * 구독 관리(순수): 빠진 셀은 graceMs 유예 후 제거. 경계를 오갈 때 깜빡임 방지.
  * update()가 반환하는 active가 지금 join해 있어야 하는 방 목록.
  */
+/** 이 세계에서 받을 상태 메시지인가(순수): 바다 상태 's'는 바다에서만, 우주 상태 'S'는 우주에서만 */
+export function stateFitsRealm(realm: 'ocean' | 'space', t: string): boolean {
+  if (t === 's') return realm === 'ocean';
+  if (t === 'S') return realm === 'space';
+  return true;
+}
+
 export class RoomSet {
   private leaving = new Map<string, number>();
   private current: string[] = [];
@@ -96,14 +103,13 @@ export interface RealmRooms {
 }
 
 /**
- * 바다/우주별 방(순수). geo는 바다 위치, 우주에서는 출발한 바다 위치(우주에서 바뀌지 않음).
- *  - 바다: 내 위치 2×2 셀 구독, 현재 셀 발행
- *  - 우주: 우주 방 + 출발지 2×2 셀 구독, 우주 방과 출발 셀 둘 다 발행
- *    → 우주 친구끼리 만나고, 바다에 남은 친구도 계속 보인다(채팅도 닿는다)
+ * 바다/우주별 방(순수). 바다(하늘 포함)와 우주는 서로 다른 세계라 섞지 않는다.
+ *  - 바다·하늘: 내 위치 2×2 셀 구독, 현재 셀 발행
+ *  - 우주: 우주 방 하나만 구독·발행 → 우주에 있는 사람끼리만 보이고 채팅한다
  */
 export function realmRooms(realm: 'ocean' | 'space', lon: number, lat: number, testRoom = false): RealmRooms {
   if (testRoom) return { rooms: [TEST_ROOM], publish: TEST_ROOM, also: [] };
+  if (realm === 'space') return { rooms: [SPACE_ROOM], publish: SPACE_ROOM, also: [] };
   const cells = subscribeSet(lon, lat);
-  if (realm === 'space') return { rooms: [SPACE_ROOM, ...cells], publish: SPACE_ROOM, also: [cells[0]] };
   return { rooms: cells, publish: cells[0], also: [] };
 }
