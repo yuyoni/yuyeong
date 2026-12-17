@@ -5,7 +5,8 @@
  * 캔버스는 열려 있는 동안만 rAF로 그린다(React 리렌더 없음).
  */
 import { Compass } from './Compass';
-import { X } from 'lucide-react';
+import { MapPin, X } from 'lucide-react';
+import { copyMyLocation } from './shareLink';
 import { useEffect, useRef } from 'react';
 import { BASE_PATH, RASTER } from '@/src/lib/constants';
 import { lonLatToMap } from '@/src/lib/format';
@@ -203,9 +204,18 @@ export function WorldMap() {
     >
       <div className="mb-3 flex items-center justify-between">
         <h2 className="text-title font-bold text-foam">세계 지도</h2>
-        <IconButton label="닫기 (Esc)" onClick={() => togglePanel('map', false)} side="left">
-          <X size={18} />
-        </IconButton>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void copyMyLocation()}
+            className="glass flex h-9 items-center gap-1.5 !rounded-[10px] px-3 text-caption font-semibold text-foam hover:bg-ocean/60"
+          >
+            <MapPin size={16} aria-hidden /> 내 위치 링크 복사
+          </button>
+          <IconButton label="닫기 (Esc)" onClick={() => togglePanel('map', false)} side="left">
+            <X size={18} />
+          </IconButton>
+        </div>
       </div>
       <div className="flex min-h-0 flex-1 items-center justify-center">
         {/* 2:1 비율 유지 */}

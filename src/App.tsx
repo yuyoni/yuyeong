@@ -20,7 +20,9 @@ import { weatherState } from '@/src/weather/weatherState';
 import { remotePeers } from '@/src/net/peerRegistry';
 import { shared } from '@/src/game/shaders/uniforms';
 import { decorStats } from '@/src/game/terrain/SeabedDecor';
-import { creatureDebug, creatureStats } from '@/src/game/creatures/Creatures';
+import { creatureDebug, creatureStats, creatureTarget } from '@/src/game/creatures/Creatures';
+import { CatchGame, CatchPrompt, startCatch, useCatch } from '@/src/ui/CatchGame';
+import { useDex } from '@/src/store/dex';
 import { bubbleApi } from '@/src/game/underwater/Bubbles';
 import { MobileControls } from '@/src/ui/MobileControls';
 import { TopRightBar } from '@/src/ui/TopRightBar';
@@ -34,7 +36,7 @@ import { Toasts } from '@/src/ui/Toasts';
 import { WorldMap } from '@/src/ui/WorldMap';
 import { Passport } from '@/src/ui/Passport';
 import { Settings } from '@/src/ui/Settings';
-import { Starbook } from '@/src/ui/Starbook';
+import { Dex } from '@/src/ui/Dex';
 import { HomeConfirm } from '@/src/ui/HomeConfirm';
 import { HeadingStrip } from '@/src/ui/HeadingStrip';
 import { loadLastPosition, saveLastPosition } from '@/src/game/lastPosition';
@@ -77,10 +79,15 @@ export default function App() {
   return <Game />;
 }
 
-async function diveNow(view: DebugView | null, mode: 'sea' | 'sky' = 'sea') {
+/** 시작 화면에서 고른 목적지: 바다로 입수 / 하늘로 날기 / 우주로 출발(고른 출발지 상공) */
+export type Entry = 'ocean' | 'sky' | 'space';
+
+async function diveNow(view: DebugView | null, entry: Entry = 'ocean') {
+  const mode: 'sea' | 'sky' = entry === 'sky' ? 'sky' : 'sea';
   // 사용자 제스처 안에서 AudioContext 생성/재개
   void audio.start();
   const game = useGame.getState();
+  game.setEntry(entry);
   game.setScreen('loading');
   await loadStaticData();
   const random = useGame.getState().spawnId === RANDOM_ID;
@@ -103,8 +110,14 @@ async function diveNow(view: DebugView | null, mode: 'sea' | 'sky' = 'sea') {
     if (view.pitchDeg !== null) input.pitch = camPitchFromDeg(view.pitchDeg);
     if (view.yawDeg !== null) input.yaw = (view.yawDeg * Math.PI) / 180;
   }
+  // 우주로 바로 갈 때는 바다 장면이 비치지 않게 페이드부터 덮는다
+  if (entry === 'space') useRealm.setState({ fading: true });
   // 입력 허용은 panelControl이 screen/panels를 보고 켠다
   useGame.getState().setScreen('playing');
+  if (entry === 'space') {
+    await launchToSpace();
+    return;
+  }
   if (random) {
     if (mode === 'sky') useGame.getState().pushToast({ title: '하늘 유영을 시작했어요', sub: '바람을 타고 나라 상공을 탐험해 보세요', key: 'spawn', ttl: 5000 });
     else useGame.getState().pushToast({ title: spawnToastTitle(sea), key: 'spawn', ttl: 5000 });
@@ -158,7 +171,7 @@ function Game() {
   useEffect(() => {
     if (debug || netDebug) {
       // 디버그 전용 콘솔 핸들(자동 검증용)
-      (window as unknown as Record<string, unknown>).__yy = { player, engine, input, useGame, useSettings, useQuality, usePassport, cameraState, underwaterState, audio, weatherState, remotePeers, shared, decorStats, creatureStats, creatureList: () => creatureDebug.list(), bubbleApi, net, spaceFlight, useStarbook, wakppuRt,
+      (window as unknown as Record<string, unknown>).__yy = { player, engine, input, useGame, useSettings, useQuality, usePassport, cameraState, underwaterState, audio, weatherState, remotePeers, shared, decorStats, creatureStats, creatureList: () => creatureDebug.list(), creatureTarget, useCatch, startCatch, useDex, bubbleApi, net, spaceFlight, useStarbook, wakppuRt,
         // 디버그: 지금 위치 주변 바다생물 스폰(Phase A)
         creaturesNear: () => spawnsNear(player.geo.lat, player.geo.lon, Date.now(), worldSpawnEnv(engine.world)) };
     }
@@ -181,13 +194,14 @@ function Game() {
       }
       useGame.getState().setSpawn(g, id);
       placeAt(g);
-      if (view?.autostart) void diveNow(view);
+      if (view?.autostart) void diveNow(view, 'ocean');
     });
   }, [view]);
 
-  const dive = (mode: 'sea' | 'sky' = 'sea') => {
-    setFlightMode(mode);
-    void diveNow(view, mode);
+  const entry = useGame((s) => s.entry);
+  const dive = (to: Entry) => {
+    setFlightMode(to === 'sky' ? 'sky' : 'sea');
+    void diveNow(view, to);
   };
   const setOceanFlightMode = useCallback((mode: 'sea' | 'sky') => {
     setFlightMode(mode);
@@ -276,18 +290,36 @@ function Game() {
                 ))}
               </select>
             </label>
-<button
-              onClick={() => dive('sea')}
-              className="h-[52px] rounded-xl bg-lagoon px-10 font-bold text-abyss hover:bg-shallow active:scale-[0.97]"
-            >
-              입수하기 🌊
-            </button>
+            <div className="flex justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => dive('ocean')}
+                className="h-[52px] w-[132px] rounded-xl bg-lagoon font-bold text-abyss hover:bg-shallow active:scale-[0.97]"
+              >
+                바다로 입수 🌊
+              </button>
+              <button
+                type="button"
+                onClick={() => dive('sky')}
+                className="h-[52px] w-[132px] rounded-xl border border-foam/40 bg-deep/80 font-bold text-foam hover:bg-ocean active:scale-[0.97]"
+              >
+                하늘로 날기 ☁️
+              </button>
+              <button
+                type="button"
+                onClick={() => dive('space')}
+                className="h-[52px] w-[132px] rounded-xl border border-sun/50 bg-deep/80 font-bold text-foam hover:bg-ocean active:scale-[0.97]"
+              >
+                우주로 출발 🚀
+              </button>
+            </div>
+            <p className="mt-2 text-caption text-mist">하늘과 우주는 고른 출발지 바로 위에서 시작해요. 언제든 R로 바다 → 하늘 → 우주를 오갈 수 있어요</p>
           </div>
         </main>
       )}
       {screen === 'loading' && (
         <div className="fixed inset-0 grid place-items-center bg-abyss/70 text-body">
-          {flightMode === 'sky' ? '하늘로 올라가는 중…' : '바다로 들어가는 중…'}
+          {entry === 'space' ? '우주로 올라가는 중…' : entry === 'sky' ? '하늘로 올라가는 중…' : '바다로 들어가는 중…'}
         </div>
       )}
       {screen === 'playing' && (
@@ -299,6 +331,8 @@ function Game() {
       {screen === 'playing' && <TopRightBar compact={touchUi} realm={realm} skyMode={flightMode === 'sky'} onCycleRealm={cycleTravelMode} />}
       {screen === 'playing' && realm === 'space' && <SpaceHud compact={touchUi} />}
       {screen === 'playing' && realm === 'ocean' && headingStrip && !touchUi && <HeadingStrip />}
+      {screen === 'playing' && realm === 'ocean' && flightMode === 'sea' && <CatchPrompt compact={touchUi} />}
+      {screen === 'playing' && <CatchGame />}
       {screen === 'playing' && realm === 'ocean' && (
         <div className={`pointer-events-none fixed left-5 z-10 ${debug ? 'top-40' : 'top-5'}`}>
           {/* 위치 패널(Phase 8)이 이 위에 들어간다 */}
@@ -310,7 +344,7 @@ function Game() {
         <>
           <WorldMap />
           <Passport />
-          <Starbook />
+          <Dex />
           <Settings />
           <HomeConfirm />
         </>

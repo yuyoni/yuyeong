@@ -41,14 +41,18 @@ export interface Panels {
   map: boolean;
   passport: boolean;
   settings: boolean;
-  /** 별자리 도감(B) */
-  starbook: boolean;
+  /** 도감(B): 바다생물 · 별자리 탭 */
+  dex: boolean;
+  /** 잡기 미니게임(E) 진행 중 */
+  catch: boolean;
   /** 메인 메뉴로 돌아가기 확인 */
   home: boolean;
   /** 캐릭터 꾸미기(K) */
   character: boolean;
   chat: boolean;
 }
+
+export type DexTab = 'sea' | 'stars';
 
 export interface SpawnOption {
   id: string;
@@ -59,11 +63,19 @@ export interface SpawnOption {
 
 interface GameState {
   screen: Screen;
+  /** 시작 화면에서 고른 목적지(로딩 문구용) */
+  entry: 'ocean' | 'sky' | 'space';
+  setEntry: (e: 'ocean' | 'sky' | 'space') => void;
   profile: Profile;
   spawn: Geo;
   spawnId: string;
   hud: Hud;
   panels: Panels;
+  /** 도감 탭 */
+  dexTab: DexTab;
+  setDexTab: (t: DexTab) => void;
+  /** 도감을 특정 탭으로 연다 */
+  openDex: (t: DexTab) => void;
   toasts: Toast[];
   loadProgress: number;
   setScreen: (s: Screen) => void;
@@ -125,6 +137,8 @@ export const DEFAULT_SPAWN: SpawnOption = { id: 'busan', name: '부산 해운대
 export const useGame = create<GameState>()(
   subscribeWithSelector((set, get) => ({
     screen: 'start',
+    entry: 'ocean',
+    setEntry: (entry) => set({ entry }),
     profile: loadProfile(),
     spawn: { lat: DEFAULT_SPAWN.lat, lon: DEFAULT_SPAWN.lon },
     spawnId: DEFAULT_SPAWN.id,
@@ -137,7 +151,13 @@ export const useGame = create<GameState>()(
       underwater: false,
       noFloor: false,
     },
-    panels: { map: false, passport: false, settings: false, home: false, character: false, starbook: false, chat: false },
+    panels: { map: false, passport: false, settings: false, home: false, character: false, dex: false, catch: false, chat: false },
+    dexTab: 'sea',
+    setDexTab: (dexTab) => set({ dexTab }),
+    openDex: (dexTab) => {
+      set({ dexTab });
+      get().togglePanel('dex', true);
+    },
     toasts: [],
     loadProgress: 0,
     setScreen: (screen) => set({ screen }),
@@ -152,11 +172,11 @@ export const useGame = create<GameState>()(
     togglePanel: (k, open) => {
       const cur = get().panels;
       const next = open ?? !cur[k];
-      // 모달 패널(map/settings/passport/home/character/starbook)은 동시에 하나만
-      const base = k === 'chat' ? cur : { ...cur, map: false, passport: false, settings: false, home: false, character: false, starbook: false };
+      // 모달 패널(map/settings/passport/home/character/dex/catch)은 동시에 하나만
+      const base = k === 'chat' ? cur : { ...cur, map: false, passport: false, settings: false, home: false, character: false, dex: false, catch: false };
       set({ panels: { ...base, [k]: next } });
     },
-    closePanels: () => set({ panels: { map: false, passport: false, settings: false, home: false, character: false, starbook: false, chat: false } }),
+    closePanels: () => set({ panels: { map: false, passport: false, settings: false, home: false, character: false, dex: false, catch: false, chat: false } }),
     pushToast: (t) => {
       const now = Date.now();
       if (t.key) {
