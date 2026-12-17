@@ -7,6 +7,7 @@
  */
 import type { SpaceSfx } from './spaceSfx';
 import { crackPlan, renderCrack } from '../wakppu/crackSynth';
+import { WAKPPU_TYPES } from '../wakppu/wakppuTypes';
 
 /** C 장조 5음계(도레미솔라), MIDI */
 const PENTA = [60, 62, 64, 67, 69];
@@ -259,21 +260,23 @@ export class SpaceAudio {
    * 왁뿌 껍질 소리: 파형을 샘플 단위로 그린 버퍼(crackSynth)를 겹쳐 튼다. 마른 소리만(저역 출렁임 없음).
    * 180Hz 아래는 잘라 쿵 울림·물기를 없앤다.
    */
-  private crack(kind: 'step' | 'big' | 'snap' | 'pop', loud: number): void {
+  private crack(kind: 'step' | 'big' | 'snap' | 'pop', loud: number, type?: number): void {
     const ctx = this.ctx;
     const at = ctx.currentTime + 0.005;
     const hp = ctx.createBiquadFilter();
     hp.type = 'highpass';
     hp.frequency.value = 180;
     hp.connect(this.sfx);
-    for (const l of crackPlan(kind, loud, Math.random)) {
+    // 종류마다 소리 성격이 다르다(wakppuTypes.sound). 종류를 모르면 기본
+    const prof = type !== undefined ? WAKPPU_TYPES[type]?.sound : undefined;
+    for (const l of crackPlan(kind, loud, Math.random, prof)) {
       const data = renderCrack(l.voice, l.intensity, ctx.sampleRate, Math.random);
       const buf = ctx.createBuffer(1, data.length, ctx.sampleRate);
       buf.copyToChannel(data as Float32Array<ArrayBuffer>, 0);
       const src = ctx.createBufferSource();
       src.buffer = buf;
       // 매번 조금씩 다른 높이(같은 소리 반복 느낌 줄이기)
-      src.playbackRate.value = 0.92 + Math.random() * 0.16;
+      src.playbackRate.value = l.rate * (0.94 + Math.random() * 0.12);
       const g = ctx.createGain();
       g.gain.value = l.vol * 0.42;
       src.connect(g);
@@ -282,7 +285,7 @@ export class SpaceAudio {
     }
   }
 
-  play(e: SpaceSfx, v = 0.5): void {
+  play(e: SpaceSfx, v = 0.5, kind?: number): void {
     if (this.disposed) return;
     const t = this.ctx.currentTime;
     switch (e) {
@@ -305,17 +308,17 @@ export class SpaceAudio {
         this.music.gain.setTargetAtTime(this.lastMusic * this.duck, this.ctx.currentTime, 0.25);
         break;
       case 'crack':
-        this.crack('step', v);
+        this.crack('step', v, kind);
         break;
       case 'crackBig':
-        this.crack('big', v);
+        this.crack('big', v, kind);
         break;
       case 'snap':
-        this.crack('snap', v);
+        this.crack('snap', v, kind);
         break;
       case 'pop':
         // 커다란 왁뿌볼이 다 깨짐: 빠삭! + 긴 빠자작
-        this.crack('pop', v);
+        this.crack('pop', v, kind);
         break;
       case 'crash':
         // 쾅(레이스에서 바위에 부딪힘)
