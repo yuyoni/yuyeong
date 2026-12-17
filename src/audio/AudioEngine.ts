@@ -567,6 +567,27 @@ export class AudioEngine {
   pop(): void {
     this.bubble(0.15);
   }
+
+  /** 잡기 미니게임 효과음(합성): 맞춤 띵 / 빗나감 둥 / 성공 3음 상승 / 실패 2음 하강 */
+  catchSfx(kind: 'hit' | 'miss' | 'win' | 'lose'): void {
+    const ctx = this.ctx;
+    if (!ctx || ctx.state !== 'running') return;
+    const NOTES: Record<typeof kind, readonly number[]> = { hit: [988], miss: [196], win: [659, 880, 1319], lose: [330, 247] };
+    const notes = NOTES[kind];
+    const t0 = ctx.currentTime + 0.01;
+    for (let i = 0; i < notes.length; i++) {
+      const t = t0 + i * 0.11;
+      const o = ctx.createOscillator();
+      o.type = kind === 'miss' || kind === 'lose' ? 'triangle' : 'sine';
+      o.frequency.setValueAtTime(notes[i], t);
+      const g = ctx.createGain();
+      this.env(g.gain, t, kind === 'win' ? 0.16 : 0.13, 0.006, kind === 'win' && i === notes.length - 1 ? 0.5 : 0.18);
+      o.connect(g).connect(this.sfx);
+      o.start(t);
+      o.stop(t + 0.7);
+    }
+    this.bubble(0.08);
+  }
 }
 
 export const audio = new AudioEngine();

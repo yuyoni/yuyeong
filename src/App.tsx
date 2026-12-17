@@ -20,7 +20,9 @@ import { weatherState } from '@/src/weather/weatherState';
 import { remotePeers } from '@/src/net/peerRegistry';
 import { shared } from '@/src/game/shaders/uniforms';
 import { decorStats } from '@/src/game/terrain/SeabedDecor';
-import { creatureDebug, creatureStats } from '@/src/game/creatures/Creatures';
+import { creatureDebug, creatureStats, creatureTarget } from '@/src/game/creatures/Creatures';
+import { CatchGame, CatchPrompt, startCatch, useCatch } from '@/src/ui/CatchGame';
+import { useDex } from '@/src/store/dex';
 import { bubbleApi } from '@/src/game/underwater/Bubbles';
 import { MobileControls } from '@/src/ui/MobileControls';
 import { TopRightBar } from '@/src/ui/TopRightBar';
@@ -153,7 +155,7 @@ function Game() {
   useEffect(() => {
     if (debug || netDebug) {
       // 디버그 전용 콘솔 핸들(자동 검증용)
-      (window as unknown as Record<string, unknown>).__yy = { player, engine, input, useGame, useSettings, useQuality, usePassport, cameraState, underwaterState, audio, weatherState, remotePeers, shared, decorStats, creatureStats, creatureList: () => creatureDebug.list(), bubbleApi, net, spaceFlight, useStarbook,
+      (window as unknown as Record<string, unknown>).__yy = { player, engine, input, useGame, useSettings, useQuality, usePassport, cameraState, underwaterState, audio, weatherState, remotePeers, shared, decorStats, creatureStats, creatureList: () => creatureDebug.list(), creatureTarget, useCatch, startCatch, useDex, bubbleApi, net, spaceFlight, useStarbook,
         // 디버그: 지금 위치 주변 바다생물 스폰(Phase A)
         creaturesNear: () => spawnsNear(player.geo.lat, player.geo.lon, Date.now(), worldSpawnEnv(engine.world)) };
     }
@@ -264,6 +266,8 @@ function Game() {
       {screen === 'playing' && <TopRightBar compact={touchUi} realm={realm} />}
       {screen === 'playing' && realm === 'space' && <SpaceHud compact={touchUi} />}
       {screen === 'playing' && realm === 'ocean' && headingStrip && !touchUi && <HeadingStrip />}
+      {screen === 'playing' && realm === 'ocean' && <CatchPrompt compact={touchUi} />}
+      {screen === 'playing' && <CatchGame />}
       {screen === 'playing' && realm === 'ocean' && (
         <div className={`pointer-events-none fixed left-5 z-10 ${debug ? 'top-40' : 'top-5'}`}>
           {/* 위치 패널(Phase 8)이 이 위에 들어간다 */}

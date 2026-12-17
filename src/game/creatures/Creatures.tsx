@@ -7,7 +7,7 @@
  */
 import { useEffect, useMemo } from 'react';
 import { Color, InstancedBufferAttribute, InstancedMesh, Matrix4, Vector3 } from 'three';
-import { CREATURE_BY_ID, SHAPES, type Creature, type Shape } from '@/src/data/creatures';
+import { CREATURE_BY_ID, SHAPES, type Creature, type Interaction, type Shape } from '@/src/data/creatures';
 import { engine, onRebase } from '@/src/game/engine';
 import { ORDER, registerSystem } from '@/src/game/systems';
 import { PRESETS, useQuality } from '@/src/game/quality';
@@ -43,7 +43,41 @@ interface Entity {
   upright: boolean;
   fade: number;
   dying: boolean;
+  /** 스폰 크기(cm): 개체별 크기 = sizeCm × 지터 */
+  sizeCm: number;
+  /** 잡기 미니게임 중이라 멈춰 있다 */
+  held: boolean;
 }
+
+/** 잡거나(catch) 만날(encounter) 수 있는 가장 가까운 개체(매 프레임 갱신, 물속일 때만) */
+export interface CreatureTarget {
+  entity: string;
+  member: number;
+  species: string;
+  kind: Interaction;
+  sizeCm: number;
+  sizeU: number;
+  dist: number;
+}
+export const creatureTarget: CreatureTarget = { entity: '', member: -1, species: '', kind: 'catch', sizeCm: 0, sizeU: 0, dist: Infinity };
+
+/** 손이 닿는 거리(u): 잡기 2.5 + 몸길이, 만나기 4 + 몸길이 */
+export function reachU(kind: Interaction, sizeU: number): number {
+  return (kind === 'catch' ? 2.5 : 4) + sizeU;
+}
+
+/** 잡힌 개체 id → 다시 나타날 수 있는 시각(ms). 새로고침 전까지 같은 개체가 바로 되살아나지 않게 */
+const TAKEN_MS = 10 * 60 * 1000;
+const taken = new Map<string, number>();
+
+/** 미니게임이 개체를 붙잡고 놓는 손잡이(Creatures가 마운트되어 있을 때만 동작) */
+export const creatureControl = {
+  hold: (_entity: string): boolean => false,
+  /** caught: 잡힘(그 한 마리가 사라짐) / 아니면 놀라서 도망 */
+  release: (_entity: string, _member: number, _caught: boolean): void => {},
+};
+
+const jitterOf = (phase: number): number => 0.85 + 0.3 * (phase % 1);
 
 export const creatureStats = { entities: 0, instances: 0, alarmed: 0, nearest: 0, nearestAt: [0, 0, 0] as [number, number, number], nearestSpecies: '', species: [] as string[] };
 
@@ -110,11 +144,14 @@ export function Creatures() {
       const preset = PRESETS[useQuality.getState().preset];
       const spawns = spawnsNear(player.geo.lat, player.geo.lon, Date.now(), env);
       const keep = new Set<string>();
-      for (const s of spawns) keep.add(s.id);
+      const nowMs = Date.now();
+      for (const [id, until] of taken) if (until < nowMs) taken.delete(id);
+      for (const s of spawns) if (!taken.has(s.id)) keep.add(s.id);
       for (const e of entities.values()) if (!keep.has(e.id)) e.dying = true;
       let budget = 0;
       for (const e of entities.values()) if (!e.dying) budget += e.g.n;
       for (const s of spawns) {
+        if (taken.has(s.id)) continue;
         const old = entities.get(s.id);
         if (old) {
           old.dying = false;
@@ -155,6 +192,8 @@ export function Creatures() {
           upright: spec.upright,
           fade: 0,
           dying: false,
+          sizeCm: s.sizeCm,
+          held: false,
         });
         budget += n;
       }
@@ -167,6 +206,45 @@ export function Creatures() {
 
     creatureDebug.list = () =>
       [...entities.values()].map((e) => ({ id: e.id, species: e.c.id, n: e.g.n, x: e.g.pos[0], y: e.g.pos[1], z: e.g.pos[2], size: e.sizeU }));
+
+    creatureControl.hold = (id) => {
+      const e = entities.get(id);
+      if (!e || e.dying) return false;
+      e.held = true;
+      return true;
+    };
+    creatureControl.release = (id, member, caught) => {
+      const e = entities.get(id);
+      if (!e) return;
+      e.held = false;
+      const g = e.g;
+      if (caught) {
+        if (g.n <= 1 || member < 0 || member >= g.n) {
+          // 혼자 다니던 개체: 서서히 사라지고 한동안 다시 나오지 않는다
+          taken.set(id, Date.now() + TAKEN_MS);
+          e.dying = true;
+          return;
+        }
+        // 무리에서 한 마리 빼기(마지막 개체와 자리 바꿈)
+        const last = g.n - 1;
+        for (let k = 0; k < 3; k++) {
+          g.pos[member * 3 + k] = g.pos[last * 3 + k];
+          g.vel[member * 3 + k] = g.vel[last * 3 + k];
+        }
+        g.phase[member] = g.phase[last];
+        g.n = last;
+      }
+      // 놀라서 흩어진다: 플레이어 반대쪽으로 튀어 나감
+      g.alarm = 1;
+      for (let i = 0; i < g.n; i++) {
+        const dx = g.pos[i * 3] - player.pos.x;
+        const dz = g.pos[i * 3 + 2] - player.pos.z;
+        const d = Math.hypot(dx, dz) || 1;
+        const v = g.cruise * 4 + 1;
+        g.vel[i * 3] = (dx / d) * v;
+        g.vel[i * 3 + 2] = (dz / d) * v;
+      }
+    };
 
     const offRebase = onRebase((dx, dz) => {
       for (const e of entities.values()) shiftGroup(e.g, dx, dz);
@@ -191,6 +269,9 @@ export function Creatures() {
       for (let k = 0; k < meshes.length; k++) meshes[k].mesh.count = 0;
       let alarmed = 0;
       let nearest = Infinity;
+      creatureTarget.member = -1;
+      creatureTarget.dist = Infinity;
+      creatureTarget.entity = '';
       liveInstances = 0;
       for (const e of entities.values()) {
         e.fade = e.dying ? e.fade - dt / FADE_SEC : Math.min(1, e.fade + dt / FADE_SEC);
@@ -200,7 +281,7 @@ export function Creatures() {
         }
         const g = e.g;
         const near = Math.hypot(g.ax - player.pos.x, g.az - player.pos.z) < SIM_RANGE_U;
-        if (near && stepGroup(g, step, time, threat)) alarmed++;
+        if (near && !e.held && stepGroup(g, step, time, threat)) alarmed++;
         const sm = meshes[e.shape];
         const fade = e.fade * e.fade * (3 - 2 * e.fade);
         for (let i = 0; i < g.n; i++) {
@@ -208,7 +289,7 @@ export function Creatures() {
           if (idx >= CAP) break;
           const ix = i * 3;
           const ph = g.phase[i];
-          const jitter = 0.85 + 0.3 * (ph % 1);
+          const jitter = jitterOf(ph);
           const sc = e.sizeU * jitter * Math.max(0.001, fade);
           const velX = g.vel[ix];
           const velY = g.vel[ix + 1];
@@ -243,6 +324,22 @@ export function Creatures() {
             creatureStats.nearestAt[2] = vp.z;
             creatureStats.nearestSpecies = e.c.id;
           }
+          // 손이 닿는 개체(물속에서만, 다 나타난 개체만)
+          if (threat.active && !e.dying && e.fade > 0.9) {
+            const reach = reachU(e.c.interaction, e.sizeU * jitter);
+            // 잡기 대상을 만나기 대상보다 우선(같은 거리 비교용으로 만나기에 1u 벌점)
+            const score = pd - reach + (e.c.interaction === 'catch' ? 0 : 1);
+            const best = creatureTarget.member < 0 ? Infinity : creatureTarget.dist - reachU(creatureTarget.kind, creatureTarget.sizeU) + (creatureTarget.kind === 'catch' ? 0 : 1);
+            if (pd < reach && score < best) {
+              creatureTarget.entity = e.id;
+              creatureTarget.member = i;
+              creatureTarget.species = e.c.id;
+              creatureTarget.kind = e.c.interaction;
+              creatureTarget.sizeCm = e.sizeCm * jitter;
+              creatureTarget.sizeU = e.sizeU * jitter;
+              creatureTarget.dist = pd;
+            }
+          }
           m4.makeBasis(vx, vy, vz).setPosition(vp);
           sm.mesh.setMatrixAt(idx, m4);
           sm.colA.setXYZ(idx, e.colA.r, e.colA.g, e.colA.b);
@@ -272,6 +369,10 @@ export function Creatures() {
       offRebase();
       offSys();
       entities.clear();
+      creatureControl.hold = () => false;
+      creatureControl.release = () => {};
+      creatureTarget.member = -1;
+      creatureTarget.entity = '';
     };
   }, [meshes]);
 
