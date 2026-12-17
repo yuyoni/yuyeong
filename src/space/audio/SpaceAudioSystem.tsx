@@ -22,7 +22,7 @@ export function SpaceAudioSystem() {
     };
     applyVol();
     const offVol = useSettings.subscribe((s) => [s.volMaster, s.volAmbient, s.volSfx].join(','), applyVol);
-    const offSfx = spaceSfx.on((e, v) => sa.play(e, v));
+    const offSfx = spaceSfx.on((e, v, k) => sa.play(e, v, k));
     const offSys = registerSystem(ORDER.audio, () => {
       const p = spaceFlight.ctrl.pos;
       const s = rabbitRt.spot.p;

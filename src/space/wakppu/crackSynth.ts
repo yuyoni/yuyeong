@@ -6,10 +6,27 @@
  *  - crunch "뽀드득"(눈 밟는 소리): 1~4ms 알갱이 수백 개(1.5~5kHz 공명)를 2~3덩어리(뽀-드-득)로 밀도 있게
  *  - shell "바사삭"(마른 달걀껍질 부수기): 첫 "크릭"(5~8kHz 날카로운 딱 2~3번) → 얇은 조각이 3~10kHz로
  *    잘게 부서지는 소리가 빠르게 쏟아지다 줄고 → 떨어진 조각 몇 개가 톡톡
- * 물기(저역 출렁임) 없이 마른 소리만 낸다.
+ *  - tinkle "딸랑": 반짝이·오로라 계열에 섞는 유리 같은 맑은 핑 몇 개(5~11kHz, 공명 높게)
+ *  - tok "톡": 두꺼운 껍질(초코·수박)의 짧고 마른 울림(150~320Hz 사인, 40ms 안에 끝, 물기 없음)
+ * 물기(저역 출렁임) 없이 마른 소리만 낸다. 왁뿌 종류마다 SoundProfile로 섞는 비율·높낮이가 다르다.
  */
 
-export type CrackVoice = 'snap' | 'crackle' | 'crunch' | 'shell';
+/** 왁뿌 종류별 소리 성격. vol 값은 기본 구성에 곱하는 배율(1 = 기본) */
+export interface SoundProfile {
+  /** 재생 속도 배율(높을수록 높고 가볍게, 낮을수록 두껍고 낮게) */
+  pitch: number;
+  shell: number;
+  snap: number;
+  crackle: number;
+  crunch: number;
+  /** 0이면 없음 */
+  tinkle: number;
+  tok: number;
+}
+
+export const DEFAULT_PROFILE: SoundProfile = { pitch: 1, shell: 1, snap: 1, crackle: 1, crunch: 1, tinkle: 0, tok: 0 };
+
+export type CrackVoice = 'snap' | 'crackle' | 'crunch' | 'shell' | 'tinkle' | 'tok';
 
 /** 첫 미분(고역 강조): 연속 노이즈 차이 */
 function hiNoise(rng: () => number, prev: { v: number }): number {
@@ -181,11 +198,36 @@ function shell(sr: number, k: number, rng: () => number): Float32Array {
   return normalize(out, 1);
 }
 
+/** 딸랑(유리 같은 맑은 핑 3~6개) */
+function tinkle(sr: number, k: number, rng: () => number): Float32Array {
+  const out = new Float32Array(Math.floor(sr * (0.18 + 0.12 * k)));
+  const n = 3 + Math.floor(rng() * (2 + 2 * k));
+  for (let j = 0; j < n; j++) {
+    const at = Math.floor(sr * (j === 0 ? 0 : rng() * (0.06 + 0.08 * k)));
+    grain(out, sr, at, 0.02 + rng() * 0.03, 5000 + rng() * 6000, 60 + rng() * 60, 0.6 + rng() * 0.4, rng);
+  }
+  return normalize(out, 1);
+}
+
+/** 톡(짧고 마른 울림): 낮은 사인이 아주 빨리 꺼지고, 첫 딱 하나 */
+function tok(sr: number, k: number, rng: () => number): Float32Array {
+  const out = new Float32Array(Math.floor(sr * 0.06));
+  const f = 150 + rng() * 170 - k * 40;
+  for (let i = 0; i < out.length; i++) {
+    const t = i / sr;
+    out[i] = Math.sin(2 * Math.PI * f * t * (1 - t * 2)) * Math.exp(-t / 0.009);
+  }
+  tick(out, sr, 0, 0.0008, 0.8, rng);
+  return normalize(out, 1);
+}
+
 export function renderCrack(voice: CrackVoice, intensity: number, sampleRate: number, rng: () => number): Float32Array {
   const k = Math.max(0, Math.min(1, intensity));
   if (voice === 'snap') return snap(sampleRate, k, rng);
   if (voice === 'crackle') return crackle(sampleRate, k, rng);
   if (voice === 'shell') return shell(sampleRate, k, rng);
+  if (voice === 'tinkle') return tinkle(sampleRate, k, rng);
+  if (voice === 'tok') return tok(sampleRate, k, rng);
   return crunch(sampleRate, k, rng);
 }
 
@@ -197,6 +239,8 @@ export interface CrackLayer {
   delay: number;
   /** 0..1 */
   vol: number;
+  /** 재생 속도(높낮이) 배율 */
+  rate: number;
 }
 
 /**
@@ -206,11 +250,13 @@ export interface CrackLayer {
  *  - snap(커다란 왁뿌볼에 금): 빠삭! + 바사삭
  *  - pop(왁뿌볼 와장창): 빠삭! + 긴 바사삭 + 빠자작 + 한 번 더 빠삭
  */
-export function crackPlan(kind: 'step' | 'big' | 'snap' | 'pop', loud: number, rng: () => number): CrackLayer[] {
+type BaseLayer = Omit<CrackLayer, 'rate'>;
+
+function basePlan(kind: 'step' | 'big' | 'snap' | 'pop', loud: number, rng: () => number): BaseLayer[] {
   const v = Math.max(0, Math.min(1, loud));
   switch (kind) {
     case 'step': {
-      const out: CrackLayer[] = [
+      const out: BaseLayer[] = [
         { voice: 'shell', intensity: 0.25 + v * 0.6, delay: 0, vol: 0.6 + v * 0.35 },
         { voice: 'crunch', intensity: 0.3 + v * 0.4, delay: 0.004, vol: 0.22 + v * 0.15 },
       ];
@@ -238,4 +284,19 @@ export function crackPlan(kind: 'step' | 'big' | 'snap' | 'pop', loud: number, r
         { voice: 'snap', intensity: 0.8, delay: 0.09 + rng() * 0.05, vol: 0.6 },
       ];
   }
+}
+
+/**
+ * 종류별 소리(SoundProfile)를 입힌다: 목소리마다 음량 배율, 높낮이(pitch, 껍질은 그대로·뽀드득은 덜 바꿔 자연스럽게),
+ * 딸랑·톡은 profile 값이 있을 때만 더한다. 음량 0인 층은 뺀다.
+ */
+export function crackPlan(kind: 'step' | 'big' | 'snap' | 'pop', loud: number, rng: () => number, prof: SoundProfile = DEFAULT_PROFILE): CrackLayer[] {
+  const v = Math.max(0, Math.min(1, loud));
+  const mul: Record<CrackVoice, number> = { shell: prof.shell, snap: prof.snap, crackle: prof.crackle, crunch: prof.crunch, tinkle: 1, tok: 1 };
+  const out: CrackLayer[] = basePlan(kind, loud, rng)
+    .map((l) => ({ ...l, vol: Math.min(1, l.vol * mul[l.voice]), rate: l.voice === 'crunch' ? 1 + (prof.pitch - 1) * 0.5 : prof.pitch }))
+    .filter((l) => l.vol > 0.01);
+  if (prof.tinkle > 0) out.push({ voice: 'tinkle', intensity: v, delay: 0.01 + rng() * 0.03, vol: Math.min(1, prof.tinkle * (0.35 + v * 0.4)), rate: 1 });
+  if (prof.tok > 0) out.push({ voice: 'tok', intensity: v, delay: 0.002, vol: Math.min(1, prof.tok * (0.4 + v * 0.5)), rate: prof.pitch });
+  return out;
 }

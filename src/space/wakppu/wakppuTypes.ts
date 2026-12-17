@@ -5,6 +5,7 @@
  * 행성 표면은 여러 종류의 왁뿌 껍질 "구역"으로 나뉘고(구면 보로노이), 착륙 지점 둘레에는 커다란 왁뿌볼들이 놓여 있다.
  */
 import type { Vec3 } from '../spaceMath';
+import type { SoundProfile } from './crackSynth';
 
 /** 껍질 무늬(셰이더 분기 번호와 같다) */
 export const PATTERN = {
@@ -28,25 +29,27 @@ export interface WakppuType {
   shell2: string;
   fill: string;
   pattern: PatternName;
+  /** 밟을 때 소리 성격(종류마다 다르게) */
+  sound: SoundProfile;
 }
 
 export const WAKPPU_TYPES: readonly WakppuType[] = [
-  { id: 'greenapple', name: '풋사과', emoji: '🍏', shell: '#8fdc52', shell2: '#e6f7a0', fill: '#f2ffd9', pattern: 'gradient' },
-  { id: 'peach', name: '복숭아', emoji: '🍑', shell: '#ffa592', shell2: '#ffe2c4', fill: '#ff8070', pattern: 'gradient' },
-  { id: 'mango', name: '망고', emoji: '🥭', shell: '#ffb12a', shell2: '#ff6f1a', fill: '#ffd640', pattern: 'gradient' },
-  { id: 'lemon', name: '레몬', emoji: '🍋', shell: '#ffe540', shell2: '#fff5a8', fill: '#fffbe0', pattern: 'speckle' },
-  { id: 'egg', name: '달걀', emoji: '🥚', shell: '#fff4e2', shell2: '#e9d9bd', fill: '#ffbb18', pattern: 'speckle' },
-  { id: 'strawberry', name: '딸기', emoji: '🍓', shell: '#ff4a68', shell2: '#ffe08a', fill: '#fff0f3', pattern: 'speckle' },
-  { id: 'grape', name: '청포도', emoji: '🍇', shell: '#8a56d6', shell2: '#c9a6ff', fill: '#e2f7a8', pattern: 'marble' },
-  { id: 'blueberry', name: '블루베리', emoji: '🫐', shell: '#3a4aa8', shell2: '#90a4ff', fill: '#b46cff', pattern: 'glitter' },
-  { id: 'choco', name: '초코', emoji: '🍫', shell: '#5a321f', shell2: '#8c5c3c', fill: '#fff1dc', pattern: 'drip' },
-  { id: 'mintchoco', name: '민트초코', emoji: '🌿', shell: '#7fe2cd', shell2: '#4a2a1c', fill: '#dcfff4', pattern: 'speckle' },
-  { id: 'seasalt', name: '바다소금 눈뭉치', emoji: '❄️', shell: '#f2f8ff', shell2: '#bfe4ff', fill: '#4aa6ff', pattern: 'glitter' },
-  { id: 'aurora', name: '오로라', emoji: '🌈', shell: '#cfe6ff', shell2: '#ffd0f4', fill: '#98ffe4', pattern: 'aurora' },
-  { id: 'rainbow', name: '무지개', emoji: '🦄', shell: '#ff9ab8', shell2: '#ffffff', fill: '#ffffff', pattern: 'rainbow' },
-  { id: 'cottoncandy', name: '솜사탕', emoji: '🍭', shell: '#ffc4ea', shell2: '#bfe2ff', fill: '#ffffff', pattern: 'marble' },
-  { id: 'watermelon', name: '수박', emoji: '🍉', shell: '#3dac48', shell2: '#1c6828', fill: '#ff5468', pattern: 'stripe' },
-  { id: 'bananamilk', name: '바나나우유', emoji: '🍌', shell: '#ffe178', shell2: '#fff3c4', fill: '#fffdf0', pattern: 'gradient' },
+  { id: 'greenapple', name: '풋사과', emoji: '🍏', shell: '#8fdc52', shell2: '#e6f7a0', fill: '#f2ffd9', pattern: 'gradient', sound: { pitch: 1.25, shell: 0.8, snap: 1.5, crackle: 0.6, crunch: 0.4, tinkle: 0, tok: 0 } },
+  { id: 'peach', name: '복숭아', emoji: '🍑', shell: '#ffa592', shell2: '#ffe2c4', fill: '#ff8070', pattern: 'gradient', sound: { pitch: 0.95, shell: 1, snap: 0.6, crackle: 0.5, crunch: 0.8, tinkle: 0, tok: 0 } },
+  { id: 'mango', name: '망고', emoji: '🥭', shell: '#ffb12a', shell2: '#ff6f1a', fill: '#ffd640', pattern: 'gradient', sound: { pitch: 0.9, shell: 1.1, snap: 0.8, crackle: 1, crunch: 0.6, tinkle: 0, tok: 0.4 } },
+  { id: 'lemon', name: '레몬', emoji: '🍋', shell: '#ffe540', shell2: '#fff5a8', fill: '#fffbe0', pattern: 'speckle', sound: { pitch: 1.35, shell: 1, snap: 1.6, crackle: 0.8, crunch: 0.3, tinkle: 0, tok: 0 } },
+  { id: 'egg', name: '달걀', emoji: '🥚', shell: '#fff4e2', shell2: '#e9d9bd', fill: '#ffbb18', pattern: 'speckle', sound: { pitch: 1, shell: 1.3, snap: 0.9, crackle: 0.5, crunch: 0.5, tinkle: 0, tok: 0 } },
+  { id: 'strawberry', name: '딸기', emoji: '🍓', shell: '#ff4a68', shell2: '#ffe08a', fill: '#fff0f3', pattern: 'speckle', sound: { pitch: 1.1, shell: 0.9, snap: 1, crackle: 1.4, crunch: 0.6, tinkle: 0, tok: 0 } },
+  { id: 'grape', name: '청포도', emoji: '🍇', shell: '#8a56d6', shell2: '#c9a6ff', fill: '#e2f7a8', pattern: 'marble', sound: { pitch: 1.2, shell: 0.5, snap: 1.4, crackle: 0.3, crunch: 0.2, tinkle: 0, tok: 0.7 } },
+  { id: 'blueberry', name: '블루베리', emoji: '🫐', shell: '#3a4aa8', shell2: '#90a4ff', fill: '#b46cff', pattern: 'glitter', sound: { pitch: 1.3, shell: 0.4, snap: 1.3, crackle: 0.4, crunch: 0.2, tinkle: 0.6, tok: 0.6 } },
+  { id: 'choco', name: '초코', emoji: '🍫', shell: '#5a321f', shell2: '#8c5c3c', fill: '#fff1dc', pattern: 'drip', sound: { pitch: 0.72, shell: 0.8, snap: 1.6, crackle: 1.2, crunch: 0.3, tinkle: 0, tok: 1 } },
+  { id: 'mintchoco', name: '민트초코', emoji: '🌿', shell: '#7fe2cd', shell2: '#4a2a1c', fill: '#dcfff4', pattern: 'speckle', sound: { pitch: 0.85, shell: 1, snap: 1.2, crackle: 1.6, crunch: 0.4, tinkle: 0, tok: 0.5 } },
+  { id: 'seasalt', name: '바다소금 눈뭉치', emoji: '❄️', shell: '#f2f8ff', shell2: '#bfe4ff', fill: '#4aa6ff', pattern: 'glitter', sound: { pitch: 1.05, shell: 0.5, snap: 0.4, crackle: 0.4, crunch: 2.4, tinkle: 0.3, tok: 0 } },
+  { id: 'aurora', name: '오로라', emoji: '🌈', shell: '#cfe6ff', shell2: '#ffd0f4', fill: '#98ffe4', pattern: 'aurora', sound: { pitch: 1.15, shell: 1, snap: 0.6, crackle: 0.5, crunch: 0.4, tinkle: 1.4, tok: 0 } },
+  { id: 'rainbow', name: '무지개', emoji: '🦄', shell: '#ff9ab8', shell2: '#ffffff', fill: '#ffffff', pattern: 'rainbow', sound: { pitch: 1.2, shell: 0.9, snap: 0.8, crackle: 0.6, crunch: 0.4, tinkle: 1.1, tok: 0 } },
+  { id: 'cottoncandy', name: '솜사탕', emoji: '🍭', shell: '#ffc4ea', shell2: '#bfe2ff', fill: '#ffffff', pattern: 'marble', sound: { pitch: 1.45, shell: 0.7, snap: 0.3, crackle: 0.3, crunch: 1.6, tinkle: 0.4, tok: 0 } },
+  { id: 'watermelon', name: '수박', emoji: '🍉', shell: '#3dac48', shell2: '#1c6828', fill: '#ff5468', pattern: 'stripe', sound: { pitch: 0.7, shell: 0.9, snap: 1.3, crackle: 1, crunch: 0.4, tinkle: 0, tok: 1.4 } },
+  { id: 'bananamilk', name: '바나나우유', emoji: '🍌', shell: '#ffe178', shell2: '#fff3c4', fill: '#fffdf0', pattern: 'gradient', sound: { pitch: 0.92, shell: 1.1, snap: 0.5, crackle: 0.4, crunch: 1, tinkle: 0, tok: 0.3 } },
 ];
 
 export const typeIndex = (id: string): number => WAKPPU_TYPES.findIndex((t) => t.id === id);
@@ -106,6 +109,12 @@ export function buildZones(face: Vec3, radius: number): WakppuZone[] {
     t++;
   }
   return out;
+}
+
+/** 이 방향(행성 중심 기준)에 있는 왁뿌 종류 번호 */
+export function typeAt(zones: readonly WakppuZone[], dir: Vec3): number {
+  const l = Math.hypot(dir.x, dir.y, dir.z) || 1;
+  return zones[zoneAt(zones, { x: dir.x / l, y: dir.y / l, z: dir.z / l })].type;
 }
 
 /** 이 방향(행성 중심 기준)의 구역 번호 */

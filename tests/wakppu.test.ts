@@ -3,8 +3,8 @@ import { SpaceController, type SpaceControls } from '@/src/space/SpaceController
 import { SPACE, marsCenter, moonCenter, wakppuCenter, type Vec3 } from '@/src/space/spaceMath';
 import { CONSTELLATIONS, fragmentPosition } from '@/src/space/constellations';
 import { CRACK_MAX, CrackField, IMPACT, stepKind } from '@/src/space/wakppu/crackField';
-import { crackPlan, renderCrack, type CrackVoice } from '@/src/space/wakppu/crackSynth';
-import { WAKPPU_TYPES, ZONE_COUNT, buildBalls, buildZones, zoneAt } from '@/src/space/wakppu/wakppuTypes';
+import { DEFAULT_PROFILE, crackPlan, renderCrack, type CrackVoice } from '@/src/space/wakppu/crackSynth';
+import { WAKPPU_TYPES, ZONE_COUNT, buildBalls, buildZones, typeAt, typeIndex, zoneAt } from '@/src/space/wakppu/wakppuTypes';
 import { pickVoice } from '@/src/space/voice';
 import { mulberry32 } from '@/src/game/player/appearance';
 
@@ -168,6 +168,38 @@ describe('왁뿌 소리(빠삭·빠자작·뽀드득)', () => {
     expect(Math.max(...sh.slice(0, SR * 0.006).map(Math.abs))).toBeCloseTo(1, 5);
     const spanEnd = Math.floor(SR * (0.11 + 0.2 * 0.6));
     expect(energy(sh, spanEnd)).toBeGreaterThan(0);
+  });
+  it('딸랑은 밝고, 톡은 짧다(40ms 안에 거의 다 끝남 = 물기 없음)', () => {
+    const tk = renderCrack('tinkle', 0.6, SR, mulberry32(2));
+    expect(tk.every(Number.isFinite)).toBe(true);
+    expect(zcr(tk)).toBeGreaterThan(0.2);
+    const tok = renderCrack('tok', 0.6, SR, mulberry32(2));
+    expect(tok.every(Number.isFinite)).toBe(true);
+    expect(energy(tok, 0, Math.floor(SR * 0.04)) / energy(tok)).toBeGreaterThan(0.95);
+    expect(tok.length / SR).toBeLessThan(0.07);
+  });
+  it('종류마다 소리 성격이 다르다(16가지 모두 다름)', () => {
+    const sig = WAKPPU_TYPES.map((t) => JSON.stringify(t.sound));
+    expect(new Set(sig).size).toBe(WAKPPU_TYPES.length);
+    for (const t of WAKPPU_TYPES) expect(t.sound.pitch).toBeGreaterThan(0.5);
+  });
+  it('종류별 구성 차이: 초코는 낮고 톡, 바다소금은 뽀드득 위주, 오로라는 딸랑, 레몬은 초코보다 높다', () => {
+    const plan = (id: string) => crackPlan('step', 0.5, mulberry32(3), WAKPPU_TYPES[typeIndex(id)].sound);
+    const vol = (ls: ReturnType<typeof plan>, v: CrackVoice) => ls.filter((l) => l.voice === v).reduce((a, l) => a + l.vol, 0);
+    const choco = plan('choco');
+    expect(choco.some((l) => l.voice === 'tok')).toBe(true);
+    expect(choco[0].rate).toBeLessThan(0.8);
+    const salt = plan('seasalt');
+    expect(vol(salt, 'crunch')).toBeGreaterThan(vol(salt, 'shell'));
+    expect(plan('aurora').some((l) => l.voice === 'tinkle')).toBe(true);
+    expect(plan('lemon')[0].rate).toBeGreaterThan(choco[0].rate + 0.4);
+    // 기본(종류 모름)은 예전 구성 그대로
+    expect(crackPlan('snap', 0.5, mulberry32(1), DEFAULT_PROFILE).map((l) => l.voice)).toEqual(['snap', 'shell']);
+  });
+  it('밟은 방향의 종류(typeAt) = 그 구역 종류', () => {
+    const face = { x: 0.3, y: 0.9, z: -0.2 };
+    const zones = buildZones(face, SPACE.wakppuR);
+    for (const z of zones) expect(typeAt(zones, { x: z.dir.x * 460, y: z.dir.y * 460, z: z.dir.z * 460 })).toBe(z.type);
   });
   it('상황별 구성: 걸음·금·와장창 모두 바사삭이 바탕, 착지는 네 소리 다', () => {
     const rng = mulberry32(1);

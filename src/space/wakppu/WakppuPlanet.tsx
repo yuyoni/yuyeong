@@ -328,10 +328,10 @@ export function WakppuPlanet() {
             (B.mat.uniforms.uHit.value as Vector3).set(nx, ny, nz).applyQuaternion(tmpQ);
             if (B.prog >= 1 && before < 1) {
               B.brokeAt = t;
-              spaceSfx.emit('pop', B.r / 2.3);
+              spaceSfx.emit('pop', B.r / 2.3, B.type);
               spawnShards(tmpV.copy(B.c).addScaledVector(B.up, B.r * 0.6), B.up, 22, ty.shell, ty.shell2, 4 + B.r);
               useGame.getState().pushToast({ title: `${ty.emoji} ${ty.name} 왁뿌볼 와장창!`, key: 'wakppu-pop', ttl: 2200 });
-            } else spaceSfx.emit('snap', 0.5 + B.r * 0.2);
+            } else spaceSfx.emit('snap', 0.5 + B.r * 0.2, B.type);
             if (stomp) {
               // 말랑한 속에 튕겨 오른다
               if (ctrl.walking) ctrl.hopV = Math.max(ctrl.hopV, BALL.bounceV);
