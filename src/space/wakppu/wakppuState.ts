@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import { SPACE, wakppuCenter, type Vec3 } from '../spaceMath';
 import { spaceSfx } from '../audio/spaceSfx';
 import { CrackField, IMPACT, type ImpactKind } from './crackField';
-import { buildBalls, buildZones, typeAt, type BallSpec, type WakppuZone } from './wakppuTypes';
+import { buildBalls, typeAt, type BallSpec } from './wakppuTypes';
 
 const center = wakppuCenter({ x: 0, y: 0, z: 0 });
 const cl = Math.hypot(center.x, center.y, center.z);
@@ -12,8 +12,7 @@ export const WAKPPU_FACE: Vec3 = { x: -center.x / cl, y: -center.y / cl, z: -cen
 
 export const wakppuRt = {
   field: new CrackField(),
-  zones: buildZones(WAKPPU_FACE, SPACE.wakppuR) as WakppuZone[],
-  balls: buildBalls() as BallSpec[],
+  balls: buildBalls(WAKPPU_FACE, SPACE.wakppuR) as BallSpec[],
   seed: 1,
   noticed: false,
 };
@@ -35,5 +34,5 @@ export function wakppuImpact(dirFromCenter: Vec3, kind: ImpactKind, time: number
   wakppuRt.seed = (wakppuRt.seed * 16807) % 2147483647;
   wakppuRt.field.add(dirFromCenter, im.r * (0.85 + ((wakppuRt.seed % 1000) / 1000) * 0.3), time, (wakppuRt.seed % 9973) / 9973);
   // 밟은 자리의 왁뿌 종류마다 소리가 다르다
-  if (im.loud > 0) spaceSfx.emit(kind === 'jump' || kind === 'land' ? 'crackBig' : 'crack', im.loud, typeAt(wakppuRt.zones, dirFromCenter));
+  if (im.loud > 0) spaceSfx.emit(kind === 'jump' || kind === 'land' ? 'crackBig' : 'crack', im.loud, typeAt(dirFromCenter, SPACE.wakppuR));
 }

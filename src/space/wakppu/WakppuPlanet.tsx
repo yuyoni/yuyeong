@@ -38,7 +38,7 @@ import { spaceSfx } from '../audio/spaceSfx';
 import { photoActive } from '../moonRabbits/rabbitState';
 import { raceActive } from '../mars/elonState';
 import { CRACK_MAX, stepKind } from './crackField';
-import { PATTERN, WAKPPU_TYPES, ZONE_COUNT, tangentAxes, zoneAt } from './wakppuTypes';
+import { PATTERN, WAKPPU_TYPES, typeAt } from './wakppuTypes';
 import { WAKPPU_FACE, useWakppu, wakppuImpact, wakppuRt } from './wakppuState';
 import { wakppuBallFrag, wakppuBallVert, wakppuPlanetFrag, wakppuVert } from './wakppuShader';
 
@@ -125,15 +125,12 @@ export function WakppuPlanet() {
   // 행성 + 공 + 조각을 한 useMemo에서(StrictMode에서 부모가 바뀌는 문제 방지)
   const built = useMemo(() => {
     const tu = typeUniforms();
-    const zones = [...wakppuRt.zones];
-    while (zones.length < ZONE_COUNT) zones.push(zones[zones.length - 1]);
     const planetMat = new ShaderMaterial({
       uniforms: {
         uSunDir: { value: new Vector3(0, 0, 1) },
         uCamPos: { value: new Vector3() },
         uRadius: { value: SPACE.wakppuR },
         uTime: { value: 0 },
-        uZone: { value: zones.map((z) => new Vector4(z.dir.x, z.dir.y, z.dir.z, z.type)) },
         uShell: { value: tu.shell },
         uShell2: { value: tu.shell2 },
         uFill: { value: tu.fill },
@@ -212,15 +209,13 @@ export function WakppuPlanet() {
       }
       if (shards.instanceColor) shards.instanceColor.needsUpdate = true;
     };
-    // 공 자리(착륙 지점 기준 구면 위)
+    // 공 자리(행성 전체, 방향으로 저장)
     const place = () => {
       const c = ctrl.wakppu;
-      const face = WAKPPU_FACE;
-      const { right, fwd } = tangentAxes(face);
       wakppuRt.balls.forEach((b, i) => {
         const B = balls[i];
         const R = SPACE.wakppuR;
-        tmpV.set(face.x * R + right.x * b.x + fwd.x * b.z, face.y * R + right.y * b.x + fwd.y * b.z, face.z * R + right.z * b.x + fwd.z * b.z).normalize();
+        tmpV.set(b.dir.x, b.dir.y, b.dir.z);
         B.up.copy(tmpV);
         // 살짝 파묻힌 채로 앉아 있다
         B.c.set(c.x, c.y, c.z).addScaledVector(tmpV, R + B.r * 0.86);
@@ -229,7 +224,6 @@ export function WakppuPlanet() {
     place();
     let side = 1;
     let hudAcc = 1;
-    let lastZone = -1;
     const seenTypes = new Set<number>();
     const remoteLast = new Map<string, Vec3>();
     const sample = createSpaceSample();
@@ -435,15 +429,19 @@ export function WakppuPlanet() {
       }
       let zone = -1;
       if (onWakppu) {
-        const zi = zoneAt(wakppuRt.zones, { x: ctrl.pos.x - c.x, y: ctrl.pos.y - c.y, z: ctrl.pos.z - c.z });
-        zone = wakppuRt.zones[zi].type;
-        if (zone !== lastZone) {
+        zone = typeAt({ x: ctrl.pos.x - c.x, y: ctrl.pos.y - c.y, z: ctrl.pos.z - c.z }, SPACE.wakppuR);
+        // 칸이 작아서 자주 바뀐다: 알림은 처음 밟는 종류만(지금 종류는 HUD에 계속 보인다)
+        if (!seenTypes.has(zone)) {
           seenTypes.add(zone);
           const ty = WAKPPU_TYPES[zone];
-          useGame.getState().pushToast({ title: `${ty.emoji} ${ty.name} 왁뿌`, sub: `밟아 본 왁뿌 ${seenTypes.size} / ${WAKPPU_TYPES.length}종`, key: 'wakppu-zone', ttl: 2600 });
+          useGame.getState().pushToast({
+            title: `${ty.emoji} 새 왁뿌: ${ty.name}`,
+            sub: seenTypes.size === WAKPPU_TYPES.length ? '🎉 16종을 다 밟아 봤어요!' : `밟아 본 왁뿌 ${seenTypes.size} / ${WAKPPU_TYPES.length}종`,
+            key: 'wakppu-zone',
+            ttl: 2600,
+          });
         }
       }
-      lastZone = zone;
       const km = Math.round(unitsToKm(Math.max(0, dSpot - 30)));
       const st = useWakppu.getState();
       if (st.km !== km || st.zone !== zone || st.seen !== seenTypes.size) useWakppu.setState({ km, zone, seen: seenTypes.size });
