@@ -5,13 +5,13 @@ import { addStamp, distanceStep, formatKm, formatStampDate, isStampList, sortRec
 import type { Panels } from '@/src/store/game';
 import { DESKTOP_ROWS, helpVisible, shouldAutoShow, TOUCH_ROWS, useHelp } from '@/src/ui/HelpPopover';
 
-const closed: Panels = { map: false, passport: false, settings: false, home: false, character: false, starbook: false, chat: false };
+const closed: Panels = { map: false, passport: false, settings: false, home: false, character: false, dex: false, catch: false, chat: false };
 
 describe('패널 단축키와 입력 잠금', () => {
   it('M/P는 토글, Esc는 열린 모달이 있으면 닫기, 없으면 설정 열기', () => {
     expect(hotkeyAction('KeyM', closed)).toEqual({ kind: 'toggle', panel: 'map' });
     expect(hotkeyAction('KeyP', closed)).toEqual({ kind: 'toggle', panel: 'passport' });
-    expect(hotkeyAction('KeyB', closed)).toEqual({ kind: 'toggle', panel: 'starbook' });
+    expect(hotkeyAction('KeyB', closed)).toEqual({ kind: 'toggle', panel: 'dex' });
     expect(hotkeyAction('Escape', closed)).toEqual({ kind: 'toggle', panel: 'settings' });
     expect(hotkeyAction('Escape', { ...closed, map: true })).toEqual({ kind: 'close' });
     expect(hotkeyAction('KeyW', closed)).toBeNull();
@@ -20,7 +20,7 @@ describe('패널 단축키와 입력 잠금', () => {
   it('패널이 열려 있거나 플레이 중이 아니면 이동/카메라 입력을 막는다', () => {
     expect(inputAllowed('playing', closed)).toBe(true);
     expect(inputAllowed('start', closed)).toBe(false);
-    for (const k of ['map', 'passport', 'settings', 'starbook', 'chat'] as const) expect(inputAllowed('playing', { ...closed, [k]: true })).toBe(false);
+    for (const k of ['map', 'passport', 'settings', 'dex', 'catch', 'chat'] as const) expect(inputAllowed('playing', { ...closed, [k]: true })).toBe(false);
     expect(anyModalOpen({ ...closed, chat: true })).toBe(false);
   });
 });

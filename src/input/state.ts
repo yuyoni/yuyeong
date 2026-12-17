@@ -29,6 +29,7 @@ export interface ControlFrame {
   up: number;
   fast: boolean;
   jump: boolean;
+  groundToggle?: boolean;
   cruiseToggle: boolean;
   emote: 0 | 1 | 2 | 3 | 4;
   camYaw: number;
@@ -41,6 +42,7 @@ export const controls: ControlFrame = {
   up: 0,
   fast: false,
   jump: false,
+  groundToggle: false,
   cruiseToggle: false,
   emote: 0,
   camYaw: 0,
@@ -61,7 +63,7 @@ export function pollInput(): void {
     if (k('KeyD') || k('ArrowRight')) str += 1;
     if (k('KeyA') || k('ArrowLeft')) str -= 1;
     if (k('Space') || input.touchUp) up += 1;
-    if (k('KeyC') || k('ControlLeft') || k('ControlRight') || input.touchDown) up -= 1;
+    if (k('KeyC') || input.touchDown) up -= 1;
     fwd += -input.touchMove.y;
     str += input.touchMove.x;
   }
@@ -70,6 +72,7 @@ export function pollInput(): void {
   controls.up = up;
   controls.fast = on && (k('ShiftLeft') || k('ShiftRight') || input.touchFast);
   controls.jump = on && input.pressed.has('Space');
+  controls.groundToggle = on && (input.pressed.has('ControlLeft') || input.pressed.has('ControlRight'));
   controls.cruiseToggle = on && input.pressed.has('KeyQ');
   controls.emote = 0;
   if (on) {

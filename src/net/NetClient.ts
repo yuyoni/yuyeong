@@ -18,7 +18,7 @@ import { geoToLocal } from '@/src/world/geo';
 import { remotePeers } from './peerRegistry';
 import { chatHooks, receiveChat } from './chat';
 import { netConfig, type NetMode } from './config';
-import { RoomSet, SPACE_ROOM, realmRooms } from './cells';
+import { RoomSet, SPACE_ROOM, realmRooms, stateFitsRealm } from './cells';
 import { PeerStore, type PeerEvent, type RemotePeer } from './peerStore';
 import { PROTOCOL_VERSION, makeSpaceState, makeState, parseMsg, sendIntervalMs, type NetMsg } from './protocol';
 import { createSpaceSample } from './spaceInterp';
@@ -87,13 +87,19 @@ class NetClient {
   }
 
   /**
-   * 바다 ↔ 우주 전환. 출발지 바다 셀은 그대로 두고 우주 방만 더하거나 뺀다(cells.realmRooms).
-   * leave를 보내지 않으니 바다 친구와의 연결이 유지되고, 상대 화면에선 "우주에 있어요" 표시로 바뀐다.
+   * 바다 ↔ 우주 전환. 두 세계는 섞지 않는다(cells.realmRooms):
+   * 떠나는 세계의 방에 leave를 보내 그쪽 사람 화면에서 바로 사라지고, 내 화면의 그쪽 사람도 지운 뒤
+   * 새 세계의 방으로 곧장 옮겨(유예 없이) hello를 보낸다.
    */
   setRealm(realm: Realm): void {
     if (this.realm === realm) return;
+    if (this.transport) this.sendLeave();
     this.realm = realm;
+    for (const id of [...this.store.peers.keys()]) this.removed(id);
+    this.store.clear();
+    useNet.getState().setPeerCount(0);
     if (!this.transport) return;
+    this.roomSet.clear();
     this.roomsKey = '';
     this.lastSend = 0;
     this.log(`realm → ${realm}`);
@@ -194,7 +200,6 @@ class NetClient {
     this.roomsKey = '';
     useNet.getState().setStatus('offline');
     useNet.getState().setPeerCount(0);
-    useNet.getState().setSpaceCount(0);
     this.log('stop');
   }
 
@@ -237,6 +242,11 @@ class NetClient {
       return;
     }
     this.record('in', r.msg.t, size, r.msg.id.slice(0, 8));
+    // 세계를 옮기는 순간 늦게 도착한 다른 세계 상태는 버린다(그 사람이 내 화면에 다시 생기지 않게)
+    if (!stateFitsRealm(this.realm, r.msg.t)) {
+      this.drop('realm');
+      return;
+    }
     const now = performance.now();
     for (const e of this.store.handle(r.msg, from, now, this.evs)) this.apply(e, from);
   }
@@ -341,14 +351,12 @@ class NetClient {
     for (const id of this.store.prune(pnow)) this.removed(id);
     for (const h of this.store.releaseHeld(pnow)) this.showChat(h.peer, h.text);
     // 미니맵(우주 친구는 바로 아래 지점)
-    let inSpace = 0;
     for (const p of this.store.peers.values()) {
       const s = p.snaps.last;
       if (s) remotePeers.set(p.id, { lat: s.lat, lon: s.lon, color: p.color });
       else {
         const q = p.space.last;
         if (q) {
-          inSpace++;
           dirToGeo(q.x, q.y, q.z, this.subGeo);
           remotePeers.set(p.id, { lat: this.subGeo.lat, lon: this.subGeo.lon, color: p.color });
         }
@@ -358,7 +366,6 @@ class NetClient {
     const st = t.status();
     if (n.status !== st) n.setStatus(st);
     if (n.peerCount !== this.store.peers.size) n.setPeerCount(this.store.peers.size);
-    if (n.spaceCount !== inSpace) n.setSpaceCount(inSpace);
   }
 
   /** 매 프레임(ORDER.net): 상태 송신 */

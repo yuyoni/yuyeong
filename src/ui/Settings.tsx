@@ -1,17 +1,19 @@
 'use client';
 /**
- * 설정(Esc, 02 문서 3.7): 중앙 모달 480px, 탭 그래픽 / 사운드 / 조작 / 하늘 / 정보.
+ * 설정(Esc, 02 문서 3.7): 중앙 모달 480px, 탭 캐릭터 / 그래픽 / 사운드 / 조작 / 하늘 / 정보.
+ * 캐릭터 탭: 미리보기·닉네임·내 색, "꾸미기"로 전체 편집기(K)를 연다.
  * 값은 설정 스토어에 즉시 반영되고 localStorage에 저장된다(store/settings.ts 구독).
  */
-import { House, X } from 'lucide-react';
+import { House, Shirt, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useQuality } from '@/src/game/quality';
 import { useGame } from '@/src/store/game';
 import { DEFAULT_SETTINGS, useSettings, type GraphicsSetting, type SkyMode, type WeatherSetting } from '@/src/store/settings';
 import { IconButton, Segmented, Slider, Toggle, useFocusTrap } from './components/controls';
 
-type Tab = 'graphics' | 'sound' | 'controls' | 'sky' | 'info';
+type Tab = 'character' | 'graphics' | 'sound' | 'controls' | 'sky' | 'info';
 const TABS: { id: Tab; label: string }[] = [
+  { id: 'character', label: '캐릭터' },
   { id: 'graphics', label: '그래픽' },
   { id: 'sound', label: '사운드' },
   { id: 'controls', label: '조작' },
@@ -38,6 +40,8 @@ const WEATHER_OPTS: { value: WeatherSetting; label: string }[] = [
   { value: 'rain', label: '비' },
   { value: 'storm', label: '폭풍' },
 ];
+const NAME_MAX = 12;
+
 const PRESET_LABEL = { low: '낮음', medium: '보통', high: '높음' } as const;
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
@@ -54,7 +58,10 @@ export function Settings() {
   const togglePanel = useGame((s) => s.togglePanel);
   const s = useSettings();
   const preset = useQuality((q) => q.preset);
-  const [tab, setTab] = useState<Tab>('graphics');
+  const [tab, setTab] = useState<Tab>('character');
+  const profile = useGame((g) => g.profile);
+  const setProfile = useGame((g) => g.setProfile);
+  const [name, setName] = useState(profile.name);
   const root = useRef<HTMLDivElement>(null);
   useFocusTrap(root, open);
 
@@ -63,7 +70,7 @@ export function Settings() {
 
   return (
     <div className="anim-fade fixed inset-0 z-30 grid place-items-center bg-abyss/60 p-3" onPointerDown={(e) => e.target === e.currentTarget && close()}>
-      <div ref={root} role="dialog" aria-modal="true" aria-label="설정" className="glass w-[480px] max-w-full p-5">
+      <div ref={root} role="dialog" aria-modal="true" aria-label="설정" className="glass !bg-deep/95 w-[480px] max-w-full p-5">
         <div className="flex items-center justify-between">
           <h2 className="text-title font-bold text-foam">설정</h2>
           <IconButton label="닫기 (Esc)" onClick={close} side="left">
@@ -88,6 +95,38 @@ export function Settings() {
         </div>
 
         <div role="tabpanel" className="mt-4 max-h-[60vh] min-h-[220px] space-y-5 overflow-y-auto pr-1">
+          {tab === 'character' && (
+            <div className="space-y-4">
+              <label className="block space-y-1">
+                <span className="text-caption font-semibold text-mist">닉네임</span>
+                <div className="flex items-center gap-2">
+                  <span className="h-6 w-6 shrink-0 rounded-full border-2 border-foam/40" style={{ background: profile.color }} aria-hidden />
+                  <input
+                    value={name}
+                    maxLength={NAME_MAX}
+                    onChange={(e) => setName(e.target.value)}
+                    onBlur={() => {
+                      const n = name.trim().slice(0, NAME_MAX);
+                      if (n && n !== profile.name) setProfile({ name: n });
+                      else setName(profile.name);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+                    }}
+                    className="glass h-10 w-full px-3 text-body text-foam focus:outline-none focus:ring-2 focus:ring-lagoon"
+                  />
+                </div>
+              </label>
+              <button
+                type="button"
+                onClick={() => togglePanel('character', true)}
+                className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-lagoon text-body font-bold text-abyss hover:bg-shallow active:scale-[0.98]"
+              >
+                <Shirt size={16} aria-hidden /> 캐릭터 꾸미기 (K)
+              </button>
+              <p className="text-caption text-mist">몸·머리·수영복·얼굴·소품을 3D로 보면서 바꿀 수 있어요. 저장하면 주변 사람에게도 바로 보여요</p>
+            </div>
+          )}
           {tab === 'graphics' && (
             <>
               <Section title="그래픽 품질">

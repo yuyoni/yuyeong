@@ -22,9 +22,6 @@ interface NetState {
   mode: 'ws' | 'p2p' | 'off';
   setMode: (m: 'ws' | 'p2p' | 'off') => void;
   peerCount: number;
-  /** 연결된 사람 중 우주에 있는 수 */
-  spaceCount: number;
-  setSpaceCount: (n: number) => void;
   /** 시작 화면 "지금 바다에 약 N명" */
   lobbyCount: number | null;
   chat: ChatLine[];
@@ -42,8 +39,6 @@ export const useNet = create<NetState>()((set, get) => ({
   mode: 'off',
   setMode: (mode) => set({ mode }),
   peerCount: 0,
-  spaceCount: 0,
-  setSpaceCount: (spaceCount) => set({ spaceCount }),
   lobbyCount: null,
   chat: [],
   lastChatAt: 0,

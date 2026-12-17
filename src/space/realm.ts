@@ -116,12 +116,18 @@ export async function returnToEarth(): Promise<void> {
   }
   teleportOrigin(sea, player.pos);
   player.placeAt(sea);
-  requestCameraSnap();
-  cameraState.snap = true;
+  // SpaceScene and its camera own the render loop until the realm change is
+  // committed. Requesting a snap before that commit can be consumed by the
+  // space camera, leaving the ocean camera aimed at the old Earth orbit.
   input.yaw = saved.yaw;
   input.pitch = saved.pitch;
   input.camDist = input.camDistTarget = saved.dist;
   useRealm.setState({ realm: 'ocean' });
+  // Let React replace SpaceScene with OceanScene before requesting the snap;
+  // otherwise the space camera can consume it and leave the swimmer offscreen.
+  await sleep(100);
+  requestCameraSnap();
+  cameraState.snap = true;
   net.setRealm('ocean');
   useGame.getState().pushToast({ title: `🌍 ${landingLabel(sea)}에 내려왔어요`, key: 'landing', ttl: 4500 });
   await sleep(120);

@@ -1,53 +1,34 @@
 'use client';
 /**
- * 우측 상단 홈바: 세계 미니맵 + 바로 아래 줄(메인으로, 주변 N명, 위치 공유/우주로/지도/캐릭터/여권/별자리 도감/설정/도움말).
- * 우주에서도 같은 줄을 쓴다(realm='space'): 미니맵·나침반·위치 공유는 숨기고, 🚀 대신 🌍 지구로, 인원은 우주/바다로 나눠 보여 준다.
+ * 우측 상단 홈바: 세계 미니맵 + 바로 아래 줄(주변 N명 · 하늘로/우주로/바다로(R 순환) · 지도 · 도감 · 여권 · 설정 · 도움말).
+ * 자주 쓰지 않는 것은 패널 안으로 옮겼다: 메인 메뉴로·캐릭터 꾸미기 → 설정, 위치 링크 복사 → 세계 지도.
+ * 우주에서도 같은 줄을 쓴다(realm='space'): 미니맵·나침반은 숨기고 🚀 대신 🌍 지구로, 인원은 지금 세계(바다·하늘 / 우주)에 있는 사람만 센다.
  */
-import { Globe, House, Map as MapIcon, MapPin, Rocket, Settings, Shirt, Sparkles, Stamp } from 'lucide-react';
+import { BookOpen, Cloud, Globe, Map as MapIcon, Rocket, Settings, Stamp } from 'lucide-react';
 import { useGame } from '@/src/store/game';
 import { useNet } from '@/src/store/net';
-import { player } from '@/src/game/player/playerState';
 import { Minimap } from './Minimap';
 import { SpaceMinimap } from '@/src/space/map/SpaceMinimap';
 import { Compass } from './Compass';
 import { IconButton } from './components/controls';
 import { HelpPopover } from './HelpPopover';
-import { launchToSpace, returnToEarth } from '@/src/space/realm';
 import { usePhoto } from '@/src/space/moonRabbits/rabbitState';
 import type { Realm } from '@/src/space/flightState';
 
 const DOT: Record<string, string> = { connected: 'bg-kelp', searching: 'bg-sun anim-pulse', offline: 'bg-mist' };
 
-export function shareLink(lat: number, lon: number): string {
-  const url = new URL(window.location.href);
-  url.search = '';
-  url.hash = '';
-  url.searchParams.set('lat', lat.toFixed(5));
-  url.searchParams.set('lon', lon.toFixed(5));
-  return url.toString();
-}
+export { shareLink } from './shareLink';
 
-export function TopRightBar({ compact, realm = 'ocean' }: { compact: boolean; realm?: Realm }) {
+export function TopRightBar({ compact, realm = 'ocean', skyMode = false, onCycleRealm }: { compact: boolean; realm?: Realm; skyMode?: boolean; onCycleRealm: () => void }) {
   const togglePanel = useGame((s) => s.togglePanel);
+  const openDex = useGame((s) => s.openDex);
   const panels = useGame((s) => s.panels);
-  const pushToast = useGame((s) => s.pushToast);
   const status = useNet((s) => s.status);
   const peers = useNet((s) => s.peerCount);
-  const inSpace = useNet((s) => s.spaceCount);
   const photoBusy = usePhoto((s) => s.phase !== 'idle');
   const space = realm === 'space';
   const w = compact ? 140 : 200;
   const cs = compact ? 44 : 52;
-
-  const share = async () => {
-    const link = shareLink(player.geo.lat, player.geo.lon);
-    try {
-      await navigator.clipboard.writeText(link);
-      pushToast({ title: '위치 링크를 복사했어요', key: 'share', ttl: 2500 });
-    } catch {
-      pushToast({ title: link, key: 'share', ttl: 5000 });
-    }
-  };
 
   return (
     <div className="pointer-events-none fixed right-0 top-0 z-10 flex flex-col items-end gap-2 p-[max(12px,env(safe-area-inset-top))] sm:p-5">
@@ -62,9 +43,6 @@ export function TopRightBar({ compact, realm = 'ocean' }: { compact: boolean; re
         </div>
       )}
       <div className="flex items-center gap-1.5">
-        <IconButton label="메인으로" active={panels.home} onClick={() => togglePanel('home')}>
-          <House size={18} />
-        </IconButton>
         <div className="glass flex h-9 items-center gap-2 !rounded-[10px] px-3 text-caption text-foam">
           <span className={`inline-block h-2 w-2 rounded-full ${DOT[status] ?? 'bg-mist'}`} />
           {status === 'searching'
@@ -72,39 +50,36 @@ export function TopRightBar({ compact, realm = 'ocean' }: { compact: boolean; re
               ? '우주를 찾는 중…'
               : '주변을 찾는 중…'
             : space
-              ? `우주 ${inSpace}명 · 바다 ${peers - inSpace}명`
-              : `주변 ${peers}명${inSpace > 0 ? ` · 🚀 우주 ${inSpace}명` : ''}`}
+              ? `우주 ${peers}명`
+              : `주변 ${peers}명`}
         </div>
-        {!space && (
-          <IconButton label="위치 링크 복사" onClick={() => void share()}>
-            <MapPin size={18} />
-          </IconButton>
-        )}
+        {/* R 순환: 바다 → 하늘 → 우주 → 바다. 버튼은 "다음에 갈 곳"을 보여 준다 */}
         {space ? (
-          <IconButton label="지구로 돌아가기 (R)" onClick={() => !photoBusy && void returnToEarth()}>
+          <IconButton label="바다로 돌아가기 (R)" onClick={() => !photoBusy && onCycleRealm()}>
             <Globe size={18} />
           </IconButton>
-        ) : (
-          <IconButton label="우주로 (R)" onClick={() => void launchToSpace()}>
+        ) : skyMode ? (
+          <IconButton label="우주로 (R)" onClick={() => onCycleRealm()}>
             <Rocket size={18} />
+          </IconButton>
+        ) : (
+          <IconButton label="하늘로 (R)" onClick={() => onCycleRealm()}>
+            <Cloud size={18} />
           </IconButton>
         )}
         <IconButton label={space ? '우주 지도 (M)' : '세계 지도 (M)'} active={panels.map} onClick={() => togglePanel('map')}>
           <MapIcon size={18} />
         </IconButton>
-        <IconButton label="캐릭터 (K)" active={panels.character} onClick={() => togglePanel('character')}>
-          <Shirt size={18} />
+        <IconButton label="도감 (B)" active={panels.dex} onClick={() => (panels.dex ? togglePanel('dex', false) : openDex(space ? 'stars' : 'sea'))}>
+          <BookOpen size={18} />
         </IconButton>
         <IconButton label="여권 (P)" active={panels.passport} onClick={() => togglePanel('passport')}>
           <Stamp size={18} />
         </IconButton>
-        <IconButton label="별자리 도감 (B)" active={panels.starbook} onClick={() => togglePanel('starbook')}>
-          <Sparkles size={18} />
-        </IconButton>
         <IconButton label="설정 (Esc)" active={panels.settings} onClick={() => togglePanel('settings')}>
           <Settings size={18} />
         </IconButton>
-        <HelpPopover touch={compact} />
+        <HelpPopover touch={compact} sky={skyMode} />
       </div>
     </div>
   );
