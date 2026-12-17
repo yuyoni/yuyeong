@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>유영</title>
+  <defs>
+    <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1fa2b8"/>
+      <stop offset="0.5" stop-color="#0b4f6c"/>
+      <stop offset="1" stop-color="#031b2e"/>
+    </linearGradient>
+    <radialGradient id="sun" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#fff3c4"/>
+      <stop offset="0.5" stop-color="#ffd27a"/>
+      <stop offset="1" stop-color="#ffd27a" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="tile">
+      <rect width="64" height="64" rx="15"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#tile)">
+    <rect width="64" height="64" fill="url(#sea)"/>
+    <!-- 해 -->
+    <circle cx="52" cy="11" r="9" fill="url(#sun)"/>
+    <!-- 앞으로 뻗은 팔(자유형 젓기) -->
+    <path d="M28 27 C 22 15, 13 11, 6 13" fill="none" stroke="#f5d7c3" stroke-width="7" stroke-linecap="round"/>
+    <!-- 머리 + 코랄 수영모 + 물안경 -->
+    <circle cx="34" cy="31" r="12" fill="#f5d7c3"/>
+    <path d="M22 31 C 22 22, 28 18.6, 34 18.6 C 41 18.6, 46 23, 46 30 C 38 27, 30 27.4, 22 31 Z" fill="#ff7a6b"/>
+    <path d="M22.6 33 L 45.6 30.4" stroke="#1e2a38" stroke-width="2"/>
+    <circle cx="40.4" cy="31.4" r="3.3" fill="#1e2a38"/>
+    <circle cx="41.3" cy="30.5" r="1.1" fill="#e6f7f9"/>
+    <!-- 물결(머리 아래를 덮는다) + 흰 물보라 줄 -->
+    <path d="M0 39 C 9 33.5, 18 43, 29 37.5 S 47 33, 55 38 S 62 41, 64 39 L 64 64 L 0 64 Z" fill="#1fa2b8"/>
+    <path d="M0 39 C 9 33.5, 18 43, 29 37.5 S 47 33, 55 38 S 62 41, 64 39" fill="none" stroke="#e6f7f9" stroke-width="3" stroke-linecap="round"/>
+    <path d="M0 50 C 11 46, 21 53, 33 49 S 53 46, 64 50 L 64 64 L 0 64 Z" fill="#0b4f6c"/>
+    <!-- 물방울·거품 -->
+    <circle cx="8" cy="24" r="2.2" fill="#e6f7f9"/>
+    <circle cx="46" cy="56" r="2.8" fill="none" stroke="#e6f7f9" stroke-width="1.5" opacity="0.8"/>
+  </g>
+</svg>
