@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SPACE_ROOM, TEST_ROOM, cellOf, realmRooms, subscribeSet } from '@/src/net/cells';
+import { SPACE_ROOM, TEST_ROOM, cellOf, realmRooms, stateFitsRealm, subscribeSet } from '@/src/net/cells';
 import { chatLogName, chatWhere } from '@/src/net/chatProximity';
 
 describe('바다 ↔ 우주 연결 방', () => {
@@ -10,15 +10,22 @@ describe('바다 ↔ 우주 연결 방', () => {
     expect(r.publish).toBe(cellOf(busan.lon, busan.lat));
     expect(r.also).toEqual([]);
   });
-  it('우주: 우주 방 + 출발지 셀을 계속 구독하고, 우주 방과 출발 셀 둘 다 발행', () => {
+  it('우주: 우주 방 하나만 구독·발행(바다 셀과 섞지 않음)', () => {
     const r = realmRooms('space', busan.lon, busan.lat);
-    expect(r.rooms[0]).toBe(SPACE_ROOM);
-    for (const c of subscribeSet(busan.lon, busan.lat)) expect(r.rooms).toContain(c);
-    expect(r.publish).toBe(SPACE_ROOM);
-    expect(r.also).toEqual([cellOf(busan.lon, busan.lat)]);
-    // 바다에 남은 친구가 듣는 방(그 친구의 구독 셀)에 내 발행 셀이 들어 있다
-    const friend = realmRooms('ocean', busan.lon + 0.2, busan.lat - 0.1);
-    expect(friend.rooms).toContain(r.also[0]);
+    expect(r).toEqual({ rooms: [SPACE_ROOM], publish: SPACE_ROOM, also: [] });
+    const friend = realmRooms('ocean', busan.lon, busan.lat);
+    expect(friend.rooms).not.toContain(SPACE_ROOM);
+    for (const c of friend.rooms) expect(r.rooms).not.toContain(c);
+  });
+  it('상태 메시지는 같은 세계 것만 받는다', () => {
+    expect(stateFitsRealm('ocean', 's')).toBe(true);
+    expect(stateFitsRealm('ocean', 'S')).toBe(false);
+    expect(stateFitsRealm('space', 'S')).toBe(true);
+    expect(stateFitsRealm('space', 's')).toBe(false);
+    for (const t of ['h', 'c', 'e', 'l', 'r']) {
+      expect(stateFitsRealm('ocean', t)).toBe(true);
+      expect(stateFitsRealm('space', t)).toBe(true);
+    }
   });
   it('테스트 방은 바다/우주 상관없이 하나', () => {
     expect(realmRooms('space', 0, 0, true)).toEqual({ rooms: [TEST_ROOM], publish: TEST_ROOM, also: [] });
