@@ -48,7 +48,7 @@ export function SpaceHud({ compact }: { compact: boolean }) {
   const rhNear = useRhythmUi((s) => s.near);
   const rhKm = useRhythmUi((s) => s.km);
   const rhBusy = useRhythmUi((s) => s.game || s.booth);
-  const rhChamp = useRhythm((s) => s.champ);
+  const rhChamp = useRhythm((s) => s.total);
   const amChamp = useRhythm((s) => iAmChampion(s));
   // E: 달토끼·일론에게 말 걸기, F: 토끼와 사진 / 일론 옆이면 테슬라 레이스(각자 가까울 때만 동작)
   useEffect(() => {

@@ -2,6 +2,7 @@
 /**
  * 리듬 게임 화면(DOM 오버레이 + 2D 캔버스). 4줄 노트가 위에서 내려오고 판정선에서 D F J K(모바일: 줄을 탭)로 친다.
  * 시계는 음악과 같은 AudioContext 시계(출력 지연만큼 보정). 키 입력은 캡처 단계에서 가로채 우주 조작으로 새지 않게 한다.
+ * 시작하면 먼저 버전(보통·어려움·매우 어려움)을 고른다(1·2·3 또는 ← →, Enter로 시작).
  * 끝나면 결과(점수·랭크·최대 콤보). 이번 기록으로 1등이 되면 "금메달 사진 찍기".
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -10,8 +11,8 @@ import { audio } from '@/src/audio/AudioEngine';
 import { useSettings } from '@/src/store/settings';
 import { spaceSfx } from '../audio/spaceSfx';
 import { RhythmMusic } from './RhythmMusic';
-import { SONG_LEN } from './song';
-import { RHYTHM_MAX, accuracy, advance, createRhythm, finished, hit, rank, type Judgement, type RhythmState } from './judge';
+import { DIFFS, songChart, songLength, type DiffIndex } from './song';
+import { RHYTHM_MAX, RHYTHM_NOTES, accuracy, advance, createRhythm, finished, hit, rank, type Judgement, type RhythmState } from './judge';
 import { iAmChampion, useRhythm } from './rhythmStore';
 import { endRhythm, openBooth, recordRhythm, useRhythmUi } from './rhythmUi';
 
@@ -20,8 +21,6 @@ const KEY_LABEL = ['D', 'F', 'J', 'K'];
 const LANE_COL = ['#ff5fa2', '#ffd27a', '#5fd4d6', '#9b6bff'];
 const J_TEXT: Record<Judgement, string> = { perfect: 'PERFECT', great: 'GREAT', good: 'GOOD', miss: 'MISS' };
 const J_COL: Record<Judgement, string> = { perfect: '#ffe27a', great: '#7fe0c4', good: '#9fc4ff', miss: '#ff7a7a' };
-/** 노트가 판정선까지 내려오는 시간(초) */
-const FALL = 1.35;
 
 interface Result {
   score: number;
@@ -31,6 +30,7 @@ interface Result {
   counts: RhythmState['counts'];
   newBest: boolean;
   champion: boolean;
+  totalChampion: boolean;
 }
 
 export function RhythmGame() {
@@ -45,36 +45,45 @@ function GameScreen() {
   const barEl = useRef<HTMLDivElement>(null);
   const [result, setResult] = useState<Result | null>(null);
   const [run, setRun] = useState(0);
-  const best = useRhythm((s) => s.best);
-  const champ = useRhythm((s) => s.champ);
+  /** 고른 버전(null = 고르는 화면) */
+  const [diff, setDiff] = useState<DiffIndex | null>(null);
+  const [sel, setSel] = useState<DiffIndex>(0);
+  const bestAll = useRhythm((s) => s.best);
+  const champAll = useRhythm((s) => s.champ);
+  const total = useRhythm((s) => s.total);
+  const best = diff === null ? 0 : bestAll[diff];
+  const champ = diff === null ? null : champAll[diff];
   const amChamp = useRhythm((s) => iAmChampion(s));
   const press = useRef([0, 0, 0, 0]);
   const flash = useRef<{ lane: number; j: Judgement; at: number }[]>([]);
   const game = useRef<{ s: RhythmState; music: RhythmMusic | null; t0: number; done: boolean } | null>(null);
 
+  const diffRef = useRef<DiffIndex>(0);
   const quit = useCallback(() => {
     const g = game.current;
-    if (g && !g.done && g.s.score > 0) recordRhythm(g.s.score);
+    if (g && !g.done && g.s.score > 0) recordRhythm(diffRef.current, g.s.score);
     endRhythm();
   }, []);
 
-  // 한 판: 음악 + 판정 상태
+  // 한 판: 음악 + 판정 상태(버전을 고른 뒤)
   useEffect(() => {
+    if (diff === null) return;
+    diffRef.current = diff;
     const ctx = audio.ctx;
     const st = useSettings.getState();
     audio.resume();
-    const music = ctx ? new RhythmMusic(ctx, (st.volMaster / 100) * (st.volAmbient / 100), (st.volMaster / 100) * (st.volSfx / 100)) : null;
+    const music = ctx ? new RhythmMusic(ctx, (st.volMaster / 100) * (st.volAmbient / 100), (st.volMaster / 100) * (st.volSfx / 100), DIFFS[diff].bpm) : null;
     music?.start();
     // 오디오가 없으면(음소거 기기 등) 화면 시계로라도 진행
     const t0 = performance.now() / 1000 + 2.4;
-    game.current = { s: createRhythm(), music, t0, done: false };
+    game.current = { s: createRhythm(songChart(diff)), music, t0, done: false };
     spaceSfx.emit('musicDuck', 0);
     return () => {
       music?.stop();
       spaceSfx.emit('musicDuck', 1);
       game.current = null;
     };
-  }, [run]);
+  }, [run, diff]);
 
   const now = () => {
     const g = game.current;
@@ -102,6 +111,15 @@ function GameScreen() {
       e.preventDefault();
       e.stopImmediatePropagation();
       if (e.repeat) return;
+      // 버전 고르기
+      if (diff === null) {
+        if (e.code === 'Escape') quit();
+        else if (e.code === 'Digit1' || e.code === 'Digit2' || e.code === 'Digit3') setSel((Number(e.code.slice(5)) - 1) as DiffIndex);
+        else if (e.code === 'ArrowLeft') setSel((v) => Math.max(0, v - 1) as DiffIndex);
+        else if (e.code === 'ArrowRight') setSel((v) => Math.min(DIFFS.length - 1, v + 1) as DiffIndex);
+        else if (e.code === 'Enter' || e.code === 'Space') setDiff(sel);
+        return;
+      }
       const lane = KEYS.indexOf(e.code);
       if (lane >= 0) tapLane(lane);
       else if (e.code === 'Escape') quit();
@@ -121,7 +139,7 @@ function GameScreen() {
       window.removeEventListener('keydown', kd, true);
       window.removeEventListener('keyup', ku, true);
     };
-  }, [tapLane, quit, result]);
+  }, [tapLane, quit, result, diff, sel]);
 
   // 그리기 + 진행
   useEffect(() => {
@@ -139,7 +157,9 @@ function GameScreen() {
     const frame = () => {
       raf = requestAnimationFrame(frame);
       const g = game.current;
-      if (!g) return;
+      if (!g || diff === null) return;
+      const SONG_LEN = songLength(DIFFS[diff].bpm);
+      const FALL = DIFFS[diff].fall;
       const t = now();
       if (!g.done) {
         advance(g.s, t);
@@ -147,8 +167,8 @@ function GameScreen() {
         if (finished(g.s) && t > SONG_LEN + 0.6) {
           g.done = true;
           const acc = accuracy(g.s);
-          const r = recordRhythm(g.s.score);
-          setResult({ score: g.s.score, rank: rank(acc, g.s.counts.miss), acc, maxCombo: g.s.maxCombo, counts: { ...g.s.counts }, newBest: r.newBest, champion: r.champion });
+          const r = recordRhythm(diff, g.s.score);
+          setResult({ score: g.s.score, rank: rank(acc, g.s.counts.miss), acc, maxCombo: g.s.maxCombo, counts: { ...g.s.counts }, newBest: r.newBest, champion: r.champion, totalChampion: r.totalChampion });
         }
       }
       const W = cv.width;
@@ -240,7 +260,7 @@ function GameScreen() {
       cancelAnimationFrame(raf);
       window.removeEventListener('resize', resize);
     };
-  }, [run]);
+  }, [run, diff]);
 
   // 터치: 화면을 4등분한 줄
   const onPointer = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -257,7 +277,7 @@ function GameScreen() {
   return (
     <div className="fixed inset-0 z-40 select-none bg-[#07051a]/95" role="dialog" aria-label="리듬 게임">
       <canvas ref={canvas} onPointerDown={onPointer} className="absolute inset-0 h-full w-full touch-none" />
-      <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-3 p-4">
+      <div className={`pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-3 p-4 ${diff === null ? 'invisible' : ''}`}>
         <div className="glass px-4 py-2 text-foam tabular">
           <div className="text-caption text-mist">점수</div>
           <div className="text-title font-extrabold">
@@ -266,7 +286,9 @@ function GameScreen() {
           <div className="text-caption text-mist">최고 {best.toLocaleString('ko-KR')}</div>
         </div>
         <div className="glass flex-1 px-4 py-2 text-caption text-foam sm:max-w-md">
-          <div className="mb-1 font-bold">🏆 1등: {champ ? `${champ.who === 'me' ? '나' : champ.name} · ${champ.score.toLocaleString('ko-KR')}점` : '아직 없어요'}</div>
+          <div className="mb-1 font-bold">
+            {diff !== null && `${DIFFS[diff].emoji} ${DIFFS[diff].name} · `}🏆 1등: {champ ? `${champ.who === 'me' ? '나' : champ.name} · ${champ.score.toLocaleString('ko-KR')}점` : '아직 없어요'}
+          </div>
           <div className="h-2 overflow-hidden rounded-full bg-foam/15">
             <div ref={barEl} className="h-full rounded-full bg-[#9b6bff]" style={{ width: '0%' }} />
           </div>
@@ -276,9 +298,52 @@ function GameScreen() {
         </button>
       </div>
       <div ref={comboEl} className="pointer-events-none absolute inset-x-0 top-[38%] text-center text-[40px] font-black text-white/80 drop-shadow-[0_0_12px_#9b6bff]" />
-      {!result && (
+      {diff === null && (
+        <div className="absolute inset-0 flex items-center justify-center bg-black/55 p-4">
+          <div className="glass w-[min(94vw,680px)] px-5 py-5 text-foam">
+            <div className="text-center text-title font-extrabold">🎵 버전 고르기</div>
+            <div className="mt-1 text-center text-caption text-mist">
+              종합 1등(세 버전 최고점 합): {total ? `${total.who === 'me' ? '나' : total.name} · ${total.score.toLocaleString('ko-KR')}점` : '아직 없어요'} · 행성 얼굴이 돼요
+            </div>
+            <div className="mt-4 grid gap-2 sm:grid-cols-3">
+              {DIFFS.map((d, i) => {
+                const c = champAll[i];
+                const on = sel === i;
+                return (
+                  <button
+                    key={d.id}
+                    type="button"
+                    onClick={() => (on ? setDiff(i as DiffIndex) : setSel(i as DiffIndex))}
+                    onDoubleClick={() => setDiff(i as DiffIndex)}
+                    className={`rounded-2xl border px-4 py-3 text-left transition ${on ? 'border-transparent bg-white/15 ring-2' : 'border-foam/10 hover:bg-white/5'}`}
+                    style={on ? { boxShadow: `0 0 0 2px ${d.color}` } : undefined}
+                  >
+                    <div className="text-body font-extrabold" style={{ color: d.color }}>
+                      {d.emoji} {d.name} <span className="text-caption text-mist">{i + 1}</span>
+                    </div>
+                    <div className="text-caption text-mist tabular">
+                      {d.bpm} BPM · 노트 {RHYTHM_NOTES[i]}개
+                    </div>
+                    <div className="mt-1 text-caption tabular">내 최고 {bestAll[i].toLocaleString('ko-KR')}</div>
+                    <div className="text-caption text-mist">🏆 {c ? `${c.who === 'me' ? '나' : c.name} ${c.score.toLocaleString('ko-KR')}` : '아직 없어요'}</div>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="mt-4 flex justify-center gap-2">
+              <button type="button" onClick={() => setDiff(sel)} className="h-11 rounded-xl px-6 text-body font-bold text-white hover:brightness-110" style={{ background: DIFFS[sel].color }}>
+                {DIFFS[sel].name}으로 시작 (Enter)
+              </button>
+              <button type="button" onClick={endRhythm} className="glass h-11 !rounded-xl px-4 text-body font-semibold text-foam hover:bg-ocean/60">
+                나가기 (Esc)
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {!result && diff !== null && (
         <div className="pointer-events-none absolute inset-x-0 bottom-3 hidden justify-center sm:flex">
-          <div className="glass px-4 py-2 text-caption text-mist">D F J K 로 치기 · 모바일은 줄을 탭 · Esc 나가기 · 최고 {RHYTHM_MAX.toLocaleString('ko-KR')}점</div>
+          <div className="glass px-4 py-2 text-caption text-mist">D F J K 로 치기 · 모바일은 줄을 탭 · Esc 나가기 · 이 버전 만점 {RHYTHM_MAX[diff].toLocaleString('ko-KR')}점</div>
         </div>
       )}
       {result && (
@@ -296,9 +361,14 @@ function GameScreen() {
             <div className="mt-1 text-caption text-mist tabular">
               PERFECT {result.counts.perfect} · GREAT {result.counts.great} · GOOD {result.counts.good} · MISS {result.counts.miss}
             </div>
-            {(result.champion || amChamp) && (
+            {(result.champion || result.totalChampion || amChamp) && (
               <div className="mt-3 rounded-xl bg-[#ffc83a]/20 px-3 py-2 text-body font-bold text-[#ffe27a]">
-                🥇 {result.champion ? '리듬 행성 1등이 됐어요! 전광판에 내 이름이 떠요' : '지금 1등이에요'}
+                🥇{' '}
+                {result.totalChampion
+                  ? '종합 1등이 됐어요! 리듬 행성이 내 사진으로 덮여요'
+                  : result.champion
+                    ? `${diff !== null ? DIFFS[diff].name : ''} 1등이 됐어요! 전광판에 내 이름이 떠요`
+                    : '1등 기록이 있어요'}
               </div>
             )}
             <div className="mt-4 flex flex-wrap justify-center gap-2">
@@ -316,6 +386,16 @@ function GameScreen() {
                 className="h-11 rounded-xl bg-[#9b6bff] px-4 text-body font-bold text-white hover:brightness-110"
               >
                 다시 하기 (Space)
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setResult(null);
+                  setDiff(null);
+                }}
+                className="glass h-11 !rounded-xl px-4 text-body font-semibold text-foam hover:bg-ocean/60"
+              >
+                다른 버전
               </button>
               <button type="button" onClick={endRhythm} className="glass h-11 !rounded-xl px-4 text-body font-semibold text-foam hover:bg-ocean/60">
                 나가기 (Esc)

@@ -26,7 +26,7 @@ import { raceActive } from './mars/elonState';
 import { rhythmActive } from './rhythm/rhythmUi';
 import { groundName } from './SpaceClickTargets';
 import { useMedal } from './rhythm/useMedal';
-import { iAmChampion, useRhythm } from './rhythm/rhythmStore';
+import { iAmTotalChampion, useRhythm } from './rhythm/rhythmStore';
 import { engine } from '@/src/game/engine';
 import { Matrix4, Quaternion, Vector3 } from 'three';
 
@@ -50,7 +50,7 @@ export function SpacePlayer() {
   const anim = useMemo(() => new SwimAnimator(Stroke.Float), []);
   useEffect(() => rig.setColor(profile.color), [rig, profile.color]);
   // 리듬 행성 1등이면 금메달
-  useMedal(rig, useRhythm(iAmChampion));
+  useMedal(rig, useRhythm(iAmTotalChampion));
   // rig.dispose()(= removeFromParent)를 effect cleanup에서 부르지 않는다: StrictMode의 가짜 언마운트 때
   // 씬에서 빠진 채 다시 붙지 않아 캐릭터가 사라졌다. <primitive>가 언마운트 때 알아서 떼어 낸다.
   useEffect(() => {

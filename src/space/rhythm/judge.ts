@@ -2,9 +2,9 @@
  * 리듬 게임 판정·점수(순수, 테스트 대상).
  *  - 판정 창: PERFECT ±50ms, GREAT ±95ms, GOOD ±140ms, 그보다 늦으면 MISS
  *  - 점수: 판정 점수 × (1 + 콤보 보너스: 콤보 10마다 +10%, 최대 +50%)
- *  - RHYTHM_MAX: 전부 PERFECT·풀콤보일 때 점수(네트워크로 받은 기록 검증에 쓴다)
+ *  - RHYTHM_MAX[난이도]: 전부 PERFECT·풀콤보일 때 점수(네트워크로 받은 기록 검증에 쓴다)
  */
-import { songChart, type ChartNote } from './song';
+import { DIFFS, songChart, type ChartNote, type DiffIndex } from './song';
 
 export const WINDOW = { perfect: 0.05, great: 0.095, good: 0.14 } as const;
 export const POINTS = { perfect: 300, great: 200, good: 100, miss: 0 } as const;
@@ -37,7 +37,7 @@ export interface RhythmState {
   events: { lane: number; j: Judgement; dt: number }[];
 }
 
-export function createRhythm(chart: readonly ChartNote[] = songChart()): RhythmState {
+export function createRhythm(chart: readonly ChartNote[] = songChart(0)): RhythmState {
   return {
     notes: chart.map((n) => ({ ...n, j: null })),
     score: 0,
@@ -117,5 +117,8 @@ export function maxScore(noteCount: number): number {
   return s;
 }
 
-export const RHYTHM_NOTES = songChart().length;
-export const RHYTHM_MAX = maxScore(RHYTHM_NOTES);
+/** 난이도별 노트 수·이론상 최고 점수 */
+export const RHYTHM_NOTES: readonly number[] = DIFFS.map((_, i) => songChart(i as DiffIndex).length);
+export const RHYTHM_MAX: readonly number[] = RHYTHM_NOTES.map(maxScore);
+/** 세 버전 최고점 합의 상한(종합 1등 검증) */
+export const RHYTHM_TOTAL_MAX = RHYTHM_MAX.reduce((a, b) => a + b, 0);
