@@ -1,14 +1,20 @@
 /**
  * 왁뿌 껍질 소리를 샘플 단위로 직접 그린다(순수, 테스트 대상). 결과는 −1..1 Float32Array.
- * 노이즈를 좁은 필터에 통과시키면 딸깍이 뭉개져 물소리(찰박)처럼 들려서, 파형을 직접 만든다.
- *  - snap  "빠삭!": 1~3ms 날카로운 "빠"(미분 노이즈 + 3~5kHz 짧은 공명) + 8ms 뒤 마른 "삭"(고역 쉬익, 25ms)
- *  - crackle "빠자작": 0.15~0.5초 동안 아주 짧은(0.3~1.5ms) 딸깍 수십 개 + 굵은 금 2~4개, 앞쪽이 촘촘
- *  - crunch "뽀드득"(눈 밟는 소리): 1~4ms 알갱이 수백 개(1.5~5kHz 공명)를 2~3덩어리(뽀-드-득)로 밀도 있게
- *  - shell "바사삭"(마른 달걀껍질 부수기): 첫 "크릭"(5~8kHz 날카로운 딱 2~3번) → 얇은 조각이 3~10kHz로
- *    잘게 부서지는 소리가 빠르게 쏟아지다 줄고 → 떨어진 조각 몇 개가 톡톡
- *  - tinkle "딸랑": 반짝이·오로라 계열에 섞는 유리 같은 맑은 핑 몇 개(5~11kHz, 공명 높게)
- *  - tok "톡": 두꺼운 껍질(초코·수박)의 짧고 마른 울림(150~320Hz 사인, 40ms 안에 끝, 물기 없음)
- * 물기(저역 출렁임) 없이 마른 소리만 낸다. 왁뿌 종류마다 SoundProfile로 섞는 비율·높낮이가 다르다.
+ *
+ * 바삭한 소리의 원리(참고: Vickers의 바삭함 음향 이론, 과자·채소 음향 방출 연구, 젓가락·스파게티 파괴 음향):
+ *  - 바삭함 = 넓은 주파수에 퍼진 아주 짧은 파열음들. 특정 '음높이'가 없고, 크기가 들쭉날쭉하고, 5kHz 위가 강하다
+ *  - 와사삭 = 겹겹의 층이 차례로 깨지며 파열이 이어져 길어진다
+ *  - 파열 하나 뒤에는 작은 파열이 우르르(오모리 법칙), 크기는 거듭제곱 분포(큰 것은 드물고 작은 것이 많다)
+ * 반대로 공명 필터로 '핑' 울리는 알갱이는 물방울 소리를 만드는 방법(PhISEM의 물방울)이라 찰박·똑똑하게 들린다.
+ * 그래서 껍질·빠삭·빠자작·뽀드득·톡에는 공명(높은 Q 필터·사인)을 쓰지 않고, 마른 딸깍(감쇠하는 백색 잡음,
+ * 미분으로 고역을 키운 것)만 쌓는다. 공명은 일부러 유리처럼 맑게 내는 '딸랑'에만 쓴다.
+ *
+ *  - shell "바삭"(마른 달걀껍질·과자): 층 1~3개가 6~22ms 간격으로 깨지고, 층마다 잔금이 우르르, 끝에 부스러기 몇 개
+ *  - snap  "빠삭!": 크고 밝은 파열 하나 + 8~14ms 뒤 잔금이 촘촘한 "삭"
+ *  - crackle "빠자작": 층 4~10개가 10~45ms 간격으로(와사삭 길게)
+ *  - crunch "뽀드득"(눈 밟는 소리): 조금 굵은(1~3ms) 마른 알갱이를 2~3덩어리로 촘촘히
+ *  - tinkle "딸랑": 반짝이·오로라 계열에 섞는 유리 같은 맑은 핑(이것만 공명)
+ *  - tok "톡": 두꺼운 껍질의 짧고 마른 두드림(2~4ms 잡음을 한 번 낮게 깎은 것, 울림 없음)
  */
 
 /** 왁뿌 종류별 소리 성격. vol 값은 기본 구성에 곱하는 배율(1 = 기본) */
@@ -47,7 +53,7 @@ function normalize(out: Float32Array, peak: number): Float32Array {
   return out;
 }
 
-/** 공명 알갱이 하나를 out[start..]에 더한다(2극 공진기 + 노이즈 자극, 지수 감쇠) */
+/** 공명 알갱이(유리 같은 핑). 딸랑에만 쓴다: 다른 소리에 쓰면 물방울처럼 들린다 */
 function grain(out: Float32Array, sr: number, start: number, lenSec: number, freq: number, bw: number, amp: number, rng: () => number): void {
   const len = Math.max(4, Math.floor(lenSec * sr));
   const r = Math.exp((-Math.PI * bw) / sr);
@@ -56,9 +62,7 @@ function grain(out: Float32Array, sr: number, start: number, lenSec: number, fre
   let y1 = 0;
   let y2 = 0;
   const tau = len / 3;
-  // 공진기 이득 보정(대역폭이 좁을수록 커지므로)
   const g = (1 - r) * 2;
-  // 자극도 미분 노이즈(저역이 없어 마른 소리)
   const prev = { v: 0 };
   for (let i = 0; i < len && start + i < out.length; i++) {
     const x = hiNoise(rng, prev) * 2 * Math.exp(-i / tau);
@@ -69,132 +73,124 @@ function grain(out: Float32Array, sr: number, start: number, lenSec: number, fre
   }
 }
 
-/** 아주 짧은 딸깍(마른 소리): 미분 노이즈를 0.3~1.5ms 동안 지수 감쇠 */
-function tick(out: Float32Array, sr: number, start: number, lenSec: number, amp: number, rng: () => number): void {
+/** 딸깍의 주파수 대역(낮은 쪽 hp, 높은 쪽 lp, Hz). 1차 필터라 공명(음높이)이 생기지 않는다 */
+interface Band {
+  hp: number;
+  lp: number;
+}
+/** 바삭·빠삭: 3~10kHz(바삭함 = 높고 넓은 파열음), 중간: 1.5~7kHz, 뽀드득: 1.2~6.5kHz, 두드림: 0.15~1.8kHz */
+export const BANDS = {
+  bright: { hp: 3000, lp: 10000 },
+  mid: { hp: 1500, lp: 7000 },
+  snow: { hp: 1200, lp: 6500 },
+  body: { hp: 150, lp: 1800 },
+} as const satisfies Record<string, Band>;
+
+/**
+ * 마른 딸깍: 길이 lenSec의 감쇠 백색 잡음을 band로 거른다(1차 고역 1번 + 1차 저역 2번, 모두 완만해서 울림이 없다).
+ */
+function click(out: Float32Array, sr: number, start: number, lenSec: number, amp: number, band: Band, rng: () => number): void {
   const len = Math.max(3, Math.floor(lenSec * sr));
-  const prev = { v: 0 };
-  const tau = len / 2.5;
-  for (let i = 0; i < len && start + i < out.length; i++) out[start + i] += hiNoise(rng, prev) * Math.exp(-i / tau) * amp;
+  const tau = len / 3;
+  const ah = Math.exp((-2 * Math.PI * band.hp) / sr);
+  const al = Math.exp((-2 * Math.PI * band.lp) / sr);
+  let xp = 0;
+  let h = 0;
+  let l1 = 0;
+  let l2 = 0;
+  // 필터가 자리 잡게 앞에 몇 샘플 돌린 뒤 쓴다(첫 샘플 튐 방지)
+  for (let i = -8; i < len && start + i < out.length; i++) {
+    const x = (rng() * 2 - 1) * (i < 0 ? 0 : Math.exp(-i / tau));
+    h = ah * (h + x - xp);
+    xp = x;
+    l1 = al * l1 + (1 - al) * h;
+    l2 = al * l2 + (1 - al) * l1;
+    if (i >= 0 && start + i >= 0) out[start + i] += l2 * amp * 4;
+  }
 }
 
-/** 빠삭! */
+/** 거듭제곱 분포 크기(큰 것은 드물고 작은 것이 많다): 0..1 */
+const powerAmp = (rng: () => number, k = 2.2): number => Math.pow(rng(), k);
+
+/**
+ * 파열 하나: 큰 딸깍(0.5~1.1ms) + 1.5ms 안의 갈라짐 2~3개 + 잔금(오모리 법칙: 처음에 몰리고 점점 드물게, spread 안).
+ * after = 잔금 수, band = 주파수 대역
+ */
+function fracture(out: Float32Array, sr: number, t0: number, A: number, after: number, spread: number, band: Band, rng: () => number): void {
+  const s0 = Math.floor(t0 * sr);
+  click(out, sr, s0, 0.0005 + rng() * 0.0006, A, band, rng);
+  const sub = 2 + Math.floor(rng() * 2);
+  for (let j = 0; j < sub; j++) click(out, sr, s0 + Math.floor(sr * rng() * 0.0015), 0.0002 + rng() * 0.0004, A * (0.3 + rng() * 0.5), band, rng);
+  // 오모리: t = c·((1−u)^(−1/(p−1)) − 1), p = 1.6, c = 0.6ms
+  for (let j = 0; j < after; j++) {
+    const u = rng();
+    const t = Math.min(spread, 0.0006 * (Math.pow(1 - u * 0.999, -1 / 0.6) - 1));
+    click(out, sr, s0 + Math.floor(t * sr), 0.00015 + rng() * 0.0005, A * 0.7 * powerAmp(rng), band, rng);
+  }
+}
+
+/** 빠삭!: 크고 밝은 파열 + "삭"(촘촘한 잔금) */
 function snap(sr: number, k: number, rng: () => number): Float32Array {
-  const out = new Float32Array(Math.floor(sr * (0.07 + 0.04 * k)));
-  const prev = { v: 0 };
-  // 빠: 처음 2~3ms 강한 미분 노이즈 + 짧은 공명 "딱"
-  const f = 3800 + rng() * 2200;
-  for (let i = 0; i < out.length; i++) {
-    const t = i / sr;
-    const e = Math.exp(-t / 0.0018);
-    out[i] += hiNoise(rng, prev) * e * 1.4;
-    out[i] += Math.sin(2 * Math.PI * f * t) * Math.exp(-t / 0.003) * 0.4;
-  }
-  // 바로 뒤 잔금 3~6개(0~10ms): "빠" 를 거칠게
-  const n = 3 + Math.floor(rng() * 4);
-  for (let j = 0; j < n; j++) tick(out, sr, Math.floor(sr * rng() * 0.01), 0.0004 + rng() * 0.0008, 0.5 + rng() * 0.5, rng);
-  // 삭: 8~14ms 뒤 마른 쉬익(두 번 미분 = 더 고역), 2ms 어택 · 20~30ms 감쇠
-  const s0 = 0.008 + rng() * 0.006;
-  const sDec = 0.018 + 0.012 * k;
-  const p2 = { v: 0 };
-  let last = 0;
-  for (let i = Math.floor(s0 * sr); i < out.length; i++) {
-    const t = i / sr - s0;
-    const env = Math.min(1, t / 0.002) * Math.exp(-t / sDec);
-    const h = hiNoise(rng, p2);
-    const hh = h - last;
-    last = h;
-    out[i] += hh * env * 0.55;
-  }
+  const out = new Float32Array(Math.floor(sr * (0.06 + 0.03 * k)));
+  fracture(out, sr, 0, 1, 8 + Math.floor(k * 10), 0.012, BANDS.bright, rng);
+  const t2 = 0.008 + rng() * 0.006;
+  fracture(out, sr, t2, 0.55 + rng() * 0.2, 18 + Math.floor(k * 22), 0.03 + 0.015 * k, BANDS.bright, rng);
   return normalize(out, 1);
 }
 
-/** 빠자작 */
+/** 빠자작: 층이 차례로 깨진다(와사삭 길게) */
 function crackle(sr: number, k: number, rng: () => number): Float32Array {
-  const span = 0.15 + 0.35 * k;
-  const out = new Float32Array(Math.floor(sr * (span + 0.03)));
-  // 작은 딸깍: 포아송, 앞쪽이 촘촘(밀도가 지수로 줄어든다)
-  const rate0 = 260 + 340 * k;
+  const layers = 4 + Math.floor(k * 6 + rng() * 2);
+  // 층 시각을 먼저 정하고 버퍼를 소리 끝(+잔금 20ms)에 맞춘다
+  const times: number[] = [];
   let t = 0;
-  while (t < span) {
-    const dens = rate0 * Math.exp(-t / (span * 0.45)) + 25;
-    t += -Math.log(1 - rng() * 0.999) / dens;
-    if (t >= span) break;
-    // 세기는 꼬리가 긴 분포(가끔 큰 딸깍)
-    const a = Math.pow(rng(), 2.2) * (1 - (t / span) * 0.5);
-    tick(out, sr, Math.floor(t * sr), 0.0003 + rng() * 0.0012, a, rng);
+  for (let j = 0; j < layers; j++) {
+    times.push(t);
+    t += 0.01 + rng() * 0.035;
   }
-  // 굵은 금 2~4개: 공명 있는 큰 딱(1.5~3.5kHz)
-  const big = 2 + Math.floor(rng() * (2 + 2 * k));
-  for (let j = 0; j < big; j++) {
-    const at = Math.floor(sr * span * Math.pow(rng(), 1.6) * 0.8);
-    tick(out, sr, at, 0.0015, 1.3, rng);
-    grain(out, sr, at, 0.007 + rng() * 0.006, 1500 + rng() * 2000, 500, 1.2, rng);
-  }
+  const out = new Float32Array(Math.floor(sr * (times[layers - 1] + 0.025)));
+  times.forEach((t0, j) => {
+    const A = (j === 0 ? 1 : 0.35 + rng() * 0.6) * (1 - (j / layers) * 0.4);
+    fracture(out, sr, t0, A, 5 + Math.floor(rng() * 10), 0.02, rng() < 0.6 ? BANDS.bright : BANDS.mid, rng);
+  });
   return normalize(out, 1);
 }
 
-/** 뽀드득(눈 밟는 소리) */
+/** 뽀드득(눈 밟는 소리): 굵은 마른 알갱이를 2~3덩어리로 촘촘히 */
 function crunch(sr: number, k: number, rng: () => number): Float32Array {
   const dur = 0.13 + 0.12 * k;
   const out = new Float32Array(Math.floor(sr * (dur + 0.02)));
-  // 2~3덩어리(뽀-드-득): 덩어리마다 짧게 커졌다 줄어드는 밀도
   const parts = 2 + (rng() < 0.6 ? 1 : 0);
-  const starts: number[] = [];
-  for (let p = 0; p < parts; p++) starts.push((p / parts) * dur + rng() * 0.012);
   const plen = dur / parts;
   for (let p = 0; p < parts; p++) {
-    const s0 = starts[p];
-    const peakRate = (900 + 900 * k) * (p === 0 ? 1.1 : 0.85);
+    const s0 = (p / parts) * dur + rng() * 0.012;
+    const peakRate = (1000 + 1000 * k) * (p === 0 ? 1.1 : 0.85);
     const loud = p === 0 ? 1 : 0.75 + rng() * 0.2;
     let t = 0;
     while (t < plen) {
-      // 밀도 봉우리: 앞 25%에서 최대
       const x = t / plen;
       const env = x < 0.25 ? x / 0.25 : Math.exp(-(x - 0.25) * 3.2);
-      const dens = peakRate * env + 40;
-      t += -Math.log(1 - rng() * 0.999) / dens;
+      t += -Math.log(1 - rng() * 0.999) / (peakRate * env + 40);
       if (t >= plen) break;
-      const at = Math.floor((s0 + t) * sr);
-      const a = (0.25 + Math.pow(rng(), 1.5) * 0.75) * loud * (0.4 + env * 0.6);
-      // 얼음 알갱이: 대부분 1.2~5kHz 공명, 가끔 마른 딸깍
-      if (rng() < 0.75) grain(out, sr, at, 0.001 + rng() * 0.003, 1500 + rng() * 3800, 700 + rng() * 900, a, rng);
-      else tick(out, sr, at, 0.0004 + rng() * 0.0008, a * 0.8, rng);
+      const a = (0.25 + powerAmp(rng, 1.5) * 0.75) * loud * (0.4 + env * 0.6);
+      click(out, sr, Math.floor((s0 + t) * sr), 0.0008 + rng() * 0.0022, a, BANDS.snow, rng);
     }
   }
   return normalize(out, 1);
 }
 
-/** 바사삭(마른 달걀껍질) */
+/** 바삭(마른 달걀껍질·과자): 층 1~3개 + 층마다 잔금 + 끝에 부스러기 */
 function shell(sr: number, k: number, rng: () => number): Float32Array {
-  const span = 0.11 + 0.2 * k;
-  const tail = 0.12 + 0.12 * k;
-  const out = new Float32Array(Math.floor(sr * (span + tail + 0.02)));
-  // 크릭: 4ms 안에 아주 높은 딱 2~3번
-  const n0 = 2 + (rng() < 0.5 ? 1 : 0);
-  for (let j = 0; j < n0; j++) {
-    const at = Math.floor(sr * rng() * 0.004);
-    tick(out, sr, at, 0.0004, 1.1, rng);
-    grain(out, sr, at, 0.0015, 5000 + rng() * 3000, 350, 1.4, rng);
+  const layers = 1 + Math.floor(k * 2 + rng() * 0.9);
+  const out = new Float32Array(Math.floor(sr * (0.08 + layers * 0.022 + 0.12 * k)));
+  let t = 0;
+  for (let j = 0; j < layers; j++) {
+    fracture(out, sr, t, j === 0 ? 1 : 0.45 + rng() * 0.4, 10 + Math.floor(k * 16 + rng() * 8), 0.025, BANDS.bright, rng);
+    t += 0.006 + rng() * 0.016;
   }
-  // 부서짐: 얇은 조각 핑(높은 공명, 짧게). 밀도는 빠르게 올라갔다가 지수로 줄어든다
-  const rate0 = 1300 + 1200 * k;
-  let t = 0.002;
-  while (t < span) {
-    const x = t / span;
-    const dens = rate0 * Math.min(1, x / 0.08) * Math.exp(-x * 2.6) + 60;
-    t += -Math.log(1 - rng() * 0.999) / dens;
-    if (t >= span) break;
-    const at = Math.floor(t * sr);
-    const a = Math.pow(rng(), 2.4) * (1 - x * 0.55);
-    if (rng() < 0.8) grain(out, sr, at, 0.0006 + rng() * 0.0016, 3000 + rng() * 7000, 300 + rng() * 700, a * 1.2, rng);
-    else tick(out, sr, at, 0.0003 + rng() * 0.0005, a, rng);
-  }
-  // 떨어진 조각: 드문드문 톡
-  const late = 2 + Math.floor(rng() * (3 + 3 * k));
-  for (let j = 0; j < late; j++) {
-    const at = Math.floor(sr * (span + rng() * tail));
-    grain(out, sr, at, 0.001, 4000 + rng() * 5000, 400, 0.15 + rng() * 0.25, rng);
-  }
+  // 부스러기: 드문드문 작은 딸깍
+  const crumbs = 2 + Math.floor(rng() * (3 + 4 * k));
+  for (let j = 0; j < crumbs; j++) click(out, sr, Math.floor(sr * (t + 0.02 + rng() * (0.05 + 0.1 * k))), 0.0002 + rng() * 0.0004, 0.12 + powerAmp(rng) * 0.25, BANDS.bright, rng);
   return normalize(out, 1);
 }
 
@@ -209,15 +205,11 @@ function tinkle(sr: number, k: number, rng: () => number): Float32Array {
   return normalize(out, 1);
 }
 
-/** 톡(짧고 마른 울림): 낮은 사인이 아주 빨리 꺼지고, 첫 딱 하나 */
+/** 톡(두꺼운 껍질의 마른 두드림): 2~4ms 잡음을 낮게 깎아 두껍게 + 위에 작은 딸깍. 울림(사인·공명) 없음 */
 function tok(sr: number, k: number, rng: () => number): Float32Array {
-  const out = new Float32Array(Math.floor(sr * 0.06));
-  const f = 150 + rng() * 170 - k * 40;
-  for (let i = 0; i < out.length; i++) {
-    const t = i / sr;
-    out[i] = Math.sin(2 * Math.PI * f * t * (1 - t * 2)) * Math.exp(-t / 0.009);
-  }
-  tick(out, sr, 0, 0.0008, 0.8, rng);
+  const out = new Float32Array(Math.floor(sr * 0.05));
+  click(out, sr, 0, 0.002 + rng() * 0.002 + k * 0.001, 1, BANDS.body, rng);
+  click(out, sr, 0, 0.0006, 0.5, BANDS.bright, rng);
   return normalize(out, 1);
 }
 
@@ -260,7 +252,8 @@ function basePlan(kind: 'step' | 'big' | 'snap' | 'pop', loud: number, rng: () =
         { voice: 'shell', intensity: 0.25 + v * 0.6, delay: 0, vol: 0.6 + v * 0.35 },
         { voice: 'crunch', intensity: 0.3 + v * 0.4, delay: 0.004, vol: 0.22 + v * 0.15 },
       ];
-      if (rng() < 0.4 || v > 0.6) out.push({ voice: 'snap', intensity: v, delay: rng() * 0.02, vol: 0.3 + v * 0.4 });
+      // 빠삭은 첫 파열과 거의 같이(늦게 겹치면 소리가 번져 젖은 느낌이 난다)
+      if (rng() < 0.4 || v > 0.6) out.push({ voice: 'snap', intensity: v, delay: rng() * 0.004, vol: 0.3 + v * 0.4 });
       if (v > 0.5 && rng() < 0.3 + v * 0.4) out.push({ voice: 'crackle', intensity: v * 0.5, delay: 0.02 + rng() * 0.03, vol: 0.22 + v * 0.2 });
       return out;
     }

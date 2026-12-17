@@ -7,6 +7,7 @@ import { DEFAULT_PROFILE, crackPlan, renderCrack, type CrackVoice } from '@/src/
 import { WAKPPU_TYPES, ZONE_COUNT, buildBalls, buildZones, typeAt, typeIndex, zoneAt } from '@/src/space/wakppu/wakppuTypes';
 import { pickVoice } from '@/src/space/voice';
 import { mulberry32 } from '@/src/game/player/appearance';
+import { avgSpectrum, shareAbove, shortTonal } from './helpers/spectrum';
 
 const v = (): Vec3 => ({ x: 0, y: 0, z: 0 });
 const dist = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
@@ -161,13 +162,12 @@ describe('왁뿌 소리(빠삭·빠자작·뽀드득)', () => {
     expect(x.length / SR).toBeGreaterThan(0.12);
     expect(energy(x, Math.floor(SR * 0.04)) / energy(x)).toBeGreaterThan(0.3);
   });
-  it('바사삭(달걀껍질): 뽀드득보다 밝고(높은 조각), 첫 크릭이 가장 세고, 떨어진 조각 꼬리가 있다', () => {
+  it('바삭(달걀껍질): 뽀드득보다 밝고, 첫 파열이 가장 세고, 뒤에 부스러기가 남는다', () => {
     const sh = renderCrack('shell', 0.6, SR, mulberry32(4));
     const cr = renderCrack('crunch', 0.6, SR, mulberry32(4));
     expect(zcr(sh)).toBeGreaterThan(zcr(cr));
-    expect(Math.max(...sh.slice(0, SR * 0.006).map(Math.abs))).toBeCloseTo(1, 5);
-    const spanEnd = Math.floor(SR * (0.11 + 0.2 * 0.6));
-    expect(energy(sh, spanEnd)).toBeGreaterThan(0);
+    expect(Math.max(...sh.slice(0, SR * 0.004).map(Math.abs))).toBeCloseTo(1, 5);
+    expect(energy(sh, Math.floor(SR * 0.05))).toBeGreaterThan(0);
   });
   it('딸랑은 밝고, 톡은 짧다(40ms 안에 거의 다 끝남 = 물기 없음)', () => {
     const tk = renderCrack('tinkle', 0.6, SR, mulberry32(2));
