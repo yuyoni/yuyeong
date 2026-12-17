@@ -15,7 +15,8 @@ import { spaceTargets, surfaceDist, useSpaceNav, viewBasis, type SpaceTarget } f
 const v = new Vector3();
 const fwd = new Vector3();
 
-export function SpaceNav() {
+/** compact(터치): 안내 버튼을 홈바(미니맵 + 버튼 줄) 아래에 둔다 */
+export function SpaceNav({ compact = false }: { compact?: boolean }) {
   const target = useSpaceNav((s) => s.target);
   const setTarget = useSpaceNav((s) => s.set);
   const pin = useRef<HTMLDivElement>(null);
@@ -100,7 +101,7 @@ export function SpaceNav() {
       <div ref={arrow} className="pointer-events-none fixed left-0 top-0 z-[15]" style={{ display: 'none' }}>
         <div className="h-0 w-0 border-y-[10px] border-l-[18px] border-y-transparent border-l-sun drop-shadow-[0_0_6px_#ffd27a]" />
       </div>
-      <div className="pointer-events-none fixed inset-x-0 top-[max(64px,env(safe-area-inset-top))] z-[16] flex justify-center sm:top-20">
+      <div className={`pointer-events-none fixed inset-x-0 z-[16] flex justify-center ${compact ? 'top-[calc(max(12px,env(safe-area-inset-top))+172px)]' : 'top-20'}`}>
         <button type="button" onClick={() => setTarget(null)} className="glass pointer-events-auto flex h-8 items-center gap-1.5 !rounded-full px-3 text-caption font-semibold text-foam hover:bg-ocean/60">
           🧭 길 안내 중 <X size={14} aria-label="안내 끄기" />
         </button>

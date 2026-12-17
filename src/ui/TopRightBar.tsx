@@ -43,7 +43,7 @@ export function TopRightBar({ compact, realm = 'ocean', skyMode = false, onCycle
         </div>
       )}
       <div className="flex items-center gap-1.5">
-        <div className="glass flex h-9 items-center gap-2 !rounded-[10px] px-3 text-caption text-foam">
+        <div className="glass flex h-9 items-center gap-2 whitespace-nowrap !rounded-[10px] px-3 text-caption text-foam">
           <span className={`inline-block h-2 w-2 rounded-full ${DOT[status] ?? 'bg-mist'}`} />
           {status === 'searching'
             ? space

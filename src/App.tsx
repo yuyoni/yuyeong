@@ -249,7 +249,7 @@ function Game() {
       <GameCanvas />
       {screen === 'start' && (
         <main className="fixed inset-0 grid place-items-center">
-          <div className="text-center">
+          <div className="w-full max-w-[460px] px-4 text-center">
             <h1 className="anim-rise text-display font-extrabold tracking-[0.3em] text-foam">유영</h1>
             <p className="mb-4 text-body text-mist">지구의 바다를, 헤엄쳐서.</p>
             <div className="mb-4 flex flex-col items-center">
@@ -293,25 +293,26 @@ function Game() {
                 ))}
               </select>
             </label>
+            {/* 좁은 화면(폰): 세 버튼이 화면 폭을 나눠 쓴다 */}
             <div className="flex justify-center gap-2">
               <button
                 type="button"
                 onClick={() => dive('ocean')}
-                className="h-[52px] w-[132px] rounded-xl bg-lagoon font-bold text-abyss hover:bg-shallow active:scale-[0.97]"
+                className="h-[52px] min-w-0 flex-1 rounded-xl px-1 max-sm:text-caption sm:w-[132px] sm:flex-none bg-lagoon font-bold text-abyss hover:bg-shallow active:scale-[0.97]"
               >
                 바다로 입수 🌊
               </button>
               <button
                 type="button"
                 onClick={() => dive('sky')}
-                className="h-[52px] w-[132px] rounded-xl border border-foam/40 bg-deep/80 font-bold text-foam hover:bg-ocean active:scale-[0.97]"
+                className="h-[52px] min-w-0 flex-1 rounded-xl px-1 max-sm:text-caption sm:w-[132px] sm:flex-none border border-foam/40 bg-deep/80 font-bold text-foam hover:bg-ocean active:scale-[0.97]"
               >
                 하늘로 날기 ☁️
               </button>
               <button
                 type="button"
                 onClick={() => dive('space')}
-                className="h-[52px] w-[132px] rounded-xl border border-sun/50 bg-deep/80 font-bold text-foam hover:bg-ocean active:scale-[0.97]"
+                className="h-[52px] min-w-0 flex-1 rounded-xl px-1 max-sm:text-caption sm:w-[132px] sm:flex-none border border-sun/50 bg-deep/80 font-bold text-foam hover:bg-ocean active:scale-[0.97]"
               >
                 우주로 출발 🚀
               </button>
