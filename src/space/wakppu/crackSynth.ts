@@ -15,6 +15,8 @@
  *  - crunch "뽀드득"(눈 밟는 소리): 조금 굵은(1~3ms) 마른 알갱이를 2~3덩어리로 촘촘히
  *  - tinkle "딸랑": 반짝이·오로라 계열에 섞는 유리 같은 맑은 핑(이것만 공명)
  *  - tok "톡": 두꺼운 껍질의 짧고 마른 두드림(2~4ms 잡음을 한 번 낮게 깎은 것, 울림 없음)
+ *  - crumble "사박사박": 잘게 부순 비스킷 위를 걷는 소리(눈 밟듯). 굵은 부스러기(1~4ms)를 0.7~5kHz로 촘촘히,
+ *    발이 눌리며 커지는 "사-악"(앞이 부드럽게 커진다)
  */
 
 /** 왁뿌 종류별 소리 성격. vol 값은 기본 구성에 곱하는 배율(1 = 기본) */
@@ -28,11 +30,13 @@ export interface SoundProfile {
   /** 0이면 없음 */
   tinkle: number;
   tok: number;
+  /** 사박사박(부순 비스킷). 없으면 0 */
+  crumble?: number;
 }
 
 export const DEFAULT_PROFILE: SoundProfile = { pitch: 1, shell: 1, snap: 1, crackle: 1, crunch: 1, tinkle: 0, tok: 0 };
 
-export type CrackVoice = 'snap' | 'crackle' | 'crunch' | 'shell' | 'tinkle' | 'tok';
+export type CrackVoice = 'snap' | 'crackle' | 'crunch' | 'shell' | 'tinkle' | 'tok' | 'crumble';
 
 /** 첫 미분(고역 강조): 연속 노이즈 차이 */
 function hiNoise(rng: () => number, prev: { v: number }): number {
@@ -83,6 +87,7 @@ export const BANDS = {
   bright: { hp: 3000, lp: 10000 },
   mid: { hp: 1500, lp: 7000 },
   snow: { hp: 1200, lp: 6500 },
+  crumb: { hp: 700, lp: 5000 },
   body: { hp: 150, lp: 1800 },
 } as const satisfies Record<string, Band>;
 
@@ -179,6 +184,24 @@ function crunch(sr: number, k: number, rng: () => number): Float32Array {
   return normalize(out, 1);
 }
 
+/** 사박사박(부순 비스킷 밟기): 눌리며 커졌다가 잦아드는 촘촘한 부스러기 */
+function crumble(sr: number, k: number, rng: () => number): Float32Array {
+  const dur = 0.18 + 0.12 * k;
+  const out = new Float32Array(Math.floor(sr * (dur + 0.02)));
+  const rate = 1400 + 1200 * k;
+  let t = 0;
+  while (t < dur) {
+    const x = t / dur;
+    // 앞 35%에서 천천히 커지고(눌림) 뒤로 잦아든다
+    const env = x < 0.35 ? Math.pow(x / 0.35, 1.5) : Math.exp(-(x - 0.35) * 3);
+    t += -Math.log(1 - rng() * 0.999) / (rate * env + 60);
+    if (t >= dur) break;
+    const a = (0.2 + powerAmp(rng, 1.3) * 0.8) * (0.25 + env * 0.75);
+    click(out, sr, Math.floor(t * sr), 0.001 + rng() * 0.003, a, BANDS.crumb, rng);
+  }
+  return normalize(out, 1);
+}
+
 /** 바삭(마른 달걀껍질·과자): 층 1~3개 + 층마다 잔금 + 끝에 부스러기 */
 function shell(sr: number, k: number, rng: () => number): Float32Array {
   const layers = 1 + Math.floor(k * 2 + rng() * 0.9);
@@ -220,6 +243,7 @@ export function renderCrack(voice: CrackVoice, intensity: number, sampleRate: nu
   if (voice === 'shell') return shell(sampleRate, k, rng);
   if (voice === 'tinkle') return tinkle(sampleRate, k, rng);
   if (voice === 'tok') return tok(sampleRate, k, rng);
+  if (voice === 'crumble') return crumble(sampleRate, k, rng);
   return crunch(sampleRate, k, rng);
 }
 
@@ -285,11 +309,12 @@ function basePlan(kind: 'step' | 'big' | 'snap' | 'pop', loud: number, rng: () =
  */
 export function crackPlan(kind: 'step' | 'big' | 'snap' | 'pop', loud: number, rng: () => number, prof: SoundProfile = DEFAULT_PROFILE): CrackLayer[] {
   const v = Math.max(0, Math.min(1, loud));
-  const mul: Record<CrackVoice, number> = { shell: prof.shell, snap: prof.snap, crackle: prof.crackle, crunch: prof.crunch, tinkle: 1, tok: 1 };
+  const mul: Record<CrackVoice, number> = { shell: prof.shell, snap: prof.snap, crackle: prof.crackle, crunch: prof.crunch, tinkle: 1, tok: 1, crumble: 1 };
   const out: CrackLayer[] = basePlan(kind, loud, rng)
     .map((l) => ({ ...l, vol: Math.min(1, l.vol * mul[l.voice]), rate: l.voice === 'crunch' ? 1 + (prof.pitch - 1) * 0.5 : prof.pitch }))
     .filter((l) => l.vol > 0.01);
   if (prof.tinkle > 0) out.push({ voice: 'tinkle', intensity: v, delay: 0.01 + rng() * 0.03, vol: Math.min(1, prof.tinkle * (0.35 + v * 0.4)), rate: 1 });
+  if (prof.crumble) out.push({ voice: 'crumble', intensity: 0.3 + v * 0.6, delay: 0, vol: Math.min(1, prof.crumble * (0.45 + v * 0.35)), rate: 1 + (prof.pitch - 1) * 0.5 });
   if (prof.tok > 0) out.push({ voice: 'tok', intensity: v, delay: 0.002, vol: Math.min(1, prof.tok * (0.4 + v * 0.5)), rate: prof.pitch });
   return out;
 }

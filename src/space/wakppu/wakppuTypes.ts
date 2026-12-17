@@ -48,7 +48,7 @@ export const WAKPPU_TYPES: readonly WakppuType[] = [
   { id: 'seasalt', name: '바다소금 눈뭉치', emoji: '❄️', shell: '#f2f8ff', shell2: '#bfe4ff', fill: '#4aa6ff', pattern: 'glitter', sound: { pitch: 1.05, shell: 0.5, snap: 0.4, crackle: 0.4, crunch: 2.4, tinkle: 0.3, tok: 0 } },
   { id: 'aurora', name: '오로라', emoji: '🌈', shell: '#cfe6ff', shell2: '#ffd0f4', fill: '#98ffe4', pattern: 'aurora', sound: { pitch: 1.15, shell: 1, snap: 0.6, crackle: 0.5, crunch: 0.4, tinkle: 1.4, tok: 0 } },
   { id: 'rainbow', name: '무지개', emoji: '🦄', shell: '#ff9ab8', shell2: '#ffffff', fill: '#ffffff', pattern: 'rainbow', sound: { pitch: 1.2, shell: 0.9, snap: 0.8, crackle: 0.6, crunch: 0.4, tinkle: 1.1, tok: 0 } },
-  { id: 'cottoncandy', name: '솜사탕', emoji: '🍭', shell: '#ffc4ea', shell2: '#bfe2ff', fill: '#ffffff', pattern: 'marble', sound: { pitch: 1.45, shell: 0.7, snap: 0.3, crackle: 0.3, crunch: 1.6, tinkle: 0.4, tok: 0 } },
+  { id: 'cottoncandy', name: '솜사탕', emoji: '🍭', shell: '#ffc4ea', shell2: '#bfe2ff', fill: '#ffffff', pattern: 'marble', sound: { pitch: 1, shell: 0.22, snap: 0.08, crackle: 0.15, crunch: 0.5, tinkle: 0, tok: 0, crumble: 1.8 } },
   { id: 'watermelon', name: '수박', emoji: '🍉', shell: '#3dac48', shell2: '#1c6828', fill: '#ff5468', pattern: 'stripe', sound: { pitch: 0.7, shell: 0.9, snap: 1.3, crackle: 1, crunch: 0.4, tinkle: 0, tok: 1.4 } },
   { id: 'bananamilk', name: '바나나우유', emoji: '🍌', shell: '#ffe178', shell2: '#fff3c4', fill: '#fffdf0', pattern: 'gradient', sound: { pitch: 0.92, shell: 1.1, snap: 0.5, crackle: 0.4, crunch: 1, tinkle: 0, tok: 0.3 } },
 ];
