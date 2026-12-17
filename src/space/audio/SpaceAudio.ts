@@ -287,10 +287,13 @@ export class SpaceAudio {
     const t = this.ctx.currentTime;
     switch (e) {
       case 'cruiseOn':
+      case 'autoOn':
         this.noise(0.9, 0.35, 'bandpass', 300, 3200);
         this.tone('sawtooth', 70, 140, 0.6, 0.08);
         break;
       case 'cruiseOff':
+      case 'autoCancel':
+      case 'autoArrive':
       case 'cruiseMoon':
       case 'cruiseMars':
       case 'cruiseWakppu':

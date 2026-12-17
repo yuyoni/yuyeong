@@ -24,6 +24,7 @@ import { LAYOUT, photoActive, photoT, rabbitRt, spotToWorld, usePhoto } from './
 import { applyPhotoPose } from './moonRabbits/photoPoses';
 import { raceActive } from './mars/elonState';
 import { rhythmActive } from './rhythm/rhythmUi';
+import { groundName } from './SpaceClickTargets';
 import { useMedal } from './rhythm/useMedal';
 import { iAmChampion, useRhythm } from './rhythm/rhythmStore';
 import { engine } from '@/src/game/engine';
@@ -85,7 +86,9 @@ export function SpacePlayer() {
         ctrl.update(dt, controls);
         for (const e of ctrl.events) {
           const toast = useGame.getState().pushToast;
-          if (e === 'cruiseOn') toast({ title: '🚀 돌진!', sub: 'Q나 S로 멈춰요', key: 'space-cruise', ttl: 2200 });
+          if (e === 'autoArrive' && ctrl.autopilot) toast({ title: `${groundName(ctrl.autopilot.target)}에 도착! 내려앉는 중`, key: 'autopilot', ttl: 2500 });
+          else if (e === 'autoCancel') toast({ title: '자동 돌진을 멈췄어요', key: 'autopilot', ttl: 2000 });
+          else if (e === 'cruiseOn') toast({ title: '🚀 돌진!', sub: 'Q나 S로 멈춰요', key: 'space-cruise', ttl: 2200 });
           else if (e === 'cruiseMoon') toast({ title: '🌙 달이 가까워서 돌진을 멈췄어요', key: 'space-cruise-moon', ttl: 2500 });
           else if (e === 'cruiseRhythm') toast({ title: '🎵 리듬 행성이 가까워서 돌진을 멈췄어요', key: 'space-cruise-rhythm', ttl: 2500 });
           else if (e === 'cruiseWakppu') toast({ title: '🫧 왁뿌 행성이 가까워서 돌진을 멈췄어요', key: 'space-cruise-wakppu', ttl: 2500 });
@@ -184,6 +187,7 @@ export function SpacePlayer() {
           nearEarth: ctrl.altitude < SPACE.reenterAlt * 4,
           walkOn: ctrl.walking ? ctrl.ground : null,
           cruising: ctrl.cruising,
+          autoTarget: ctrl.autopilot ? ctrl.autopilot.target : null,
           sprinting: ctrl.sprinting,
         });
         if (moonAlt < 220 && !moonSeen) {

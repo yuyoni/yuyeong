@@ -10,6 +10,8 @@ export interface SpaceHudState {
   lon: number;
   nearEarth: boolean;
   cruising: boolean;
+  /** 자동 돌진 목표(행성을 눌렀을 때) */
+  autoTarget: Ground | null;
   /** 걷는 중인 천체(유영 중이면 null) */
   walkOn: Ground | null;
   sprinting: boolean;
@@ -19,4 +21,4 @@ export interface SpaceHudState {
   fragmentKm: number;
 }
 
-export const useSpaceHud = create<SpaceHudState>()(() => ({ altKm: 0, speedKps: 0, lat: 0, lon: 0, nearEarth: false, cruising: false, walkOn: null, sprinting: false, fragmentId: null, fragmentName: '', fragmentKm: 0 }));
+export const useSpaceHud = create<SpaceHudState>()(() => ({ altKm: 0, speedKps: 0, lat: 0, lon: 0, nearEarth: false, cruising: false, autoTarget: null, walkOn: null, sprinting: false, fragmentId: null, fragmentName: '', fragmentKm: 0 }));

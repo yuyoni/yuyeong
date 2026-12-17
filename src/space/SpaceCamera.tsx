@@ -64,6 +64,12 @@ export function SpaceCamera() {
         dirToView(offDir, walk ? camFrame : null, view);
         input.yaw = view.yaw;
         input.pitch = walk ? Math.max(0.05, view.pitch) : view.pitch;
+        // 자동 돌진으로 내려앉으면 바로 위에서 내려다보는 각도가 되므로, 살짝 뒤에서 비스듬히 보게
+        if (walk && ctrl.landedByAuto) {
+          ctrl.landedByAuto = false;
+          input.pitch = 0.32;
+          input.camDistTarget = Math.max(input.camDistTarget, 9);
+        }
         wasWalk = walk;
       }
       input.camDist = damp(input.camDist, input.camDistTarget, 10, dt);

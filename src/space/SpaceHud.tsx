@@ -10,6 +10,7 @@ import { useElon } from './mars/elonState';
 import { closeOffer, startRace, talkToElon } from './mars/actions';
 import { TeslaRace } from './mars/race/TeslaRace';
 import { SpaceNav } from './map/SpaceNav';
+import { groundName } from './SpaceClickTargets';
 import { RhythmGame } from './rhythm/RhythmGame';
 import { PhotoBooth } from './rhythm/PhotoBooth';
 import { iAmChampion, useRhythm } from './rhythm/rhythmStore';
@@ -84,7 +85,11 @@ export function SpaceHud({ compact }: { compact: boolean }) {
           {!hud.walkOn && <div>고도 {fmt(hud.altKm)} km</div>}
           <div>속도 {fmt(hud.speedKps)} km/s</div>
           <div className="text-mist">아래: {fmtGeo(hud.lat, hud.lon)}</div>
-          {hud.cruising && <div className="mt-1 font-bold text-sun">🚀 돌진 중 · Q로 멈추기</div>}
+          {hud.autoTarget ? (
+            <div className="mt-1 font-bold text-sun">🚀 {groundName(hud.autoTarget)}(으)로 자동 돌진 · Q나 S로 멈추기</div>
+          ) : (
+            hud.cruising && <div className="mt-1 font-bold text-sun">🚀 돌진 중 · Q로 멈추기</div>
+          )}
           {hud.walkOn && (
             <div className="mt-1 font-bold text-sun">
               {hud.walkOn === 'wakppu' && wakZone >= 0 && (
@@ -179,7 +184,7 @@ export function SpaceHud({ compact }: { compact: boolean }) {
       {!compact && (
         <div className="pointer-events-none fixed inset-x-0 bottom-4 z-10 flex justify-center">
           <div className="glass px-4 py-2 text-caption text-mist">
-            WASD 이동 · 드래그 시점 · Space/C 위/아래 · Shift 부스트 · Q 돌진 · 달에 내려 걷기 · 1~4 이모트 · Enter 채팅 · 별자리 조각 수집 (B) · M 우주 지도 · 달 토끼 · 화성 일론 · 왁뿌 바사삭 · 리듬 행성
+            WASD 이동 · 드래그 시점 · Space/C 위/아래 · Shift 부스트 · Q 돌진 · 달에 내려 걷기 · 1~4 이모트 · Enter 채팅 · 별자리 조각 수집 (B) · 행성을 누르면 돌진 · M 우주 지도 · 달 토끼 · 화성 일론 · 왁뿌 바사삭 · 리듬 행성
           </div>
         </div>
       )}

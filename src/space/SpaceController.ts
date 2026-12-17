@@ -19,7 +19,11 @@ export interface SpaceControls {
   camPitch: number;
 }
 
-export type SpaceEvent = 'cruiseOn' | 'cruiseOff' | 'cruiseMoon' | 'cruiseMars' | 'cruiseWakppu' | 'cruiseRhythm' | 'land' | 'jump' | 'touchdown' | 'liftoff' | 'step' | 'sprintOn' | 'sprintOff';
+export type SpaceEvent = 'autoOn' | 'autoArrive' | 'autoCancel' | 'cruiseOn' | 'cruiseOff' | 'cruiseMoon' | 'cruiseMars' | 'cruiseWakppu' | 'cruiseRhythm' | 'land' | 'jump' | 'touchdown' | 'liftoff' | 'step' | 'sprintOn' | 'sprintOff';
+
+/** 자동 돌진: 목표 위 높이(u), 이 거리 안이면 내려앉기 시작, 내려앉는 최고 속도(u/s) */
+export const AUTO = { lift: 60, slowDist: 170, landSpeed: 60, avoid: 450 } as const;
+const ORIGIN: Vec3 = { x: 0, y: 0, z: 0 };
 
 /** 몸이 천체 표면에서 떨어져 있어야 하는 거리(u) */
 const CLEARANCE = 1.2;
@@ -47,6 +51,12 @@ export class SpaceController {
   walking = false;
   /** 걷는(마지막으로 내린) 천체 */
   ground: Ground = 'moon';
+  /**
+   * 자동 돌진(행성을 눌렀을 때): 그 행성의 지구 쪽 면(토끼·일론·무대가 있는 곳) 위 지점으로 돌진 속도로 날아가고,
+   * 가까워지면 속도를 줄여 그 자리에 내려앉는다. 카메라를 돌려도 방향은 그대로. Q·S로 취소.
+   * phase: 'cruise' = 돌진, 'land' = 내려앉는 중
+   */
+  autopilot: { target: Ground; phase: 'cruise' | 'land' } | null = null;
   /** 달 위: 지면 위 높이(u, 0 = 서 있음), 수직 속도 */
   hop = 0;
   hopV = 0;
@@ -72,9 +82,98 @@ export class SpaceController {
     this.braking = false;
     this.walking = false;
     this.ground = 'moon';
+    this.autopilot = null;
     this.sprinting = false;
     this.hop = this.hopV = 0;
     this.events.length = 0;
+  }
+
+  /** 자동 돌진 시작. 지금 걷고 있으면 살짝 떠오른 뒤 출발한다. 같은 천체 위를 걷는 중이면 무시 */
+  engage(target: Ground): boolean {
+    if (this.walking && this.ground === target) return false;
+    if (this.walking) {
+      const n = this.frame.n;
+      this.walking = false;
+      this.sprinting = false;
+      this.pos.x += n.x * 4;
+      this.pos.y += n.y * 4;
+      this.pos.z += n.z * 4;
+      this.hop = this.hopV = 0;
+    }
+    this.autopilot = { target, phase: 'cruise' };
+    this.cruising = true;
+    this.braking = false;
+    this.autoStarted = true;
+    return true;
+  }
+
+  /**
+   * 자동 돌진 목표 지점: 지구 쪽 표면 중심에서 법선으로 lift(u) 위. 지구 쪽 = 천체 중심 → 지구(원점) 방향
+   */
+  autoAim(g: Ground, lift: number, out: Vec3): Vec3 {
+    const c = this.groundCenter(g);
+    const l = Math.hypot(c.x, c.y, c.z) || 1;
+    const R = groundRadius(g) + lift;
+    out.x = c.x - (c.x / l) * R;
+    out.y = c.y - (c.y / l) * R;
+    out.z = c.z - (c.z / l) * R;
+    return out;
+  }
+
+  private readonly aim: Vec3 = { x: 0, y: 0, z: 0 };
+  /** 자동 돌진으로 내려앉았다(카메라가 보기 좋은 각도로 바꾼 뒤 끈다) */
+  landedByAuto = false;
+  /** engage() 직후 첫 update에서 'autoOn'을 한 번 낸다 */
+  private autoStarted = false;
+
+  /**
+   * 자동 돌진 방향(단위 벡터 d)을 목표가 아닌 천체(지구 포함) 근처에서 비켜 가게 고친다.
+   * 천체 쪽으로 파고드는 성분을 없애고 표면을 따라 돌아가는 방향 + 살짝 바깥으로. 가까울수록 세게.
+   */
+  private avoid(d: Vec3, target: Ground): void {
+    const bodies: [Vec3, number][] = [[ORIGIN, SPACE.earthR]];
+    for (const g of GROUNDS) if (g !== target) bodies.push([this.groundCenter(g), groundRadius(g)]);
+    for (const [c, R] of bodies) {
+      const nx = this.pos.x - c.x;
+      const ny = this.pos.y - c.y;
+      const nz = this.pos.z - c.z;
+      const dist = Math.hypot(nx, ny, nz) || 1;
+      const gap = dist - R;
+      if (gap > AUTO.avoid) continue;
+      const ux = nx / dist;
+      const uy = ny / dist;
+      const uz = nz / dist;
+      const inward = -(d.x * ux + d.y * uy + d.z * uz);
+      if (inward <= 0) continue;
+      const w = Math.min(1, 1 - gap / AUTO.avoid);
+      // 접선 방향(파고드는 성분 제거). 정면으로 막혀 있으면 아무 옆 방향
+      let tx = d.x + ux * inward;
+      let ty = d.y + uy * inward;
+      let tz = d.z + uz * inward;
+      let tl = Math.hypot(tx, ty, tz);
+      if (tl < 0.15) {
+        tx = uz;
+        ty = 0;
+        tz = -ux;
+        tl = Math.hypot(tx, tz) || 1;
+        if (tl < 0.15) {
+          tx = 1;
+          tz = 0;
+          tl = 1;
+        }
+      }
+      tx = tx / tl + ux * 0.35 * w;
+      ty = ty / tl + uy * 0.35 * w;
+      tz = tz / tl + uz * 0.35 * w;
+      const ml = Math.hypot(tx, ty, tz) || 1;
+      d.x = d.x * (1 - w) + (tx / ml) * w;
+      d.y = d.y * (1 - w) + (ty / ml) * w;
+      d.z = d.z * (1 - w) + (tz / ml) * w;
+      const dl = Math.hypot(d.x, d.y, d.z) || 1;
+      d.x /= dl;
+      d.y /= dl;
+      d.z /= dl;
+    }
   }
 
   /** 걷는 천체의 중심 */
@@ -198,6 +297,7 @@ export class SpaceController {
     const v = this.vel;
     if (this.walking) {
       this.events.length = 0;
+      this.autopilot = null;
       this.walk(dt, c);
       return;
     }
@@ -216,11 +316,54 @@ export class SpaceController {
     const nf = mag > 1 ? c.forward / mag : c.forward;
     const ns = mag > 1 ? c.strafe / mag : c.strafe;
     this.events.length = 0;
-    // ── 돌진 토글(Q) / 뒤로(S) 누르면 해제 / 달·화성 가까이서 자동 해제 ──
+    if (this.autoStarted) {
+      this.autoStarted = false;
+      this.events.push('autoOn');
+    }
+    // ── 자동 돌진: Q·S로 취소, 목표 위 지점 근처에서 내려앉기 단계로 ──
+    const ap = this.autopilot;
+    let auto: Vec3 | null = null;
+    let autoK = 4;
+    if (ap) {
+      if (c.cruiseToggle || c.forward < -0.5) {
+        this.autopilot = null;
+        this.cruising = false;
+        this.braking = true;
+        this.events.push('autoCancel');
+      } else if (ap.phase === 'cruise') {
+        const a = this.autoAim(ap.target, AUTO.lift, this.aim);
+        const dx = a.x - p.x;
+        const dy = a.y - p.y;
+        const dz = a.z - p.z;
+        const d = Math.hypot(dx, dy, dz) || 1;
+        if (d < AUTO.slowDist) {
+          ap.phase = 'land';
+          this.cruising = false;
+          this.events.push('autoArrive');
+        } else {
+          this.cruising = true;
+          const dir = { x: dx / d, y: dy / d, z: dz / d };
+          this.avoid(dir, ap.target);
+          auto = { x: dir.x * SPACE.speed.cruise, y: dir.y * SPACE.speed.cruise, z: dir.z * SPACE.speed.cruise };
+        }
+      }
+      if (this.autopilot && this.autopilot.phase === 'land') {
+        // 표면 중심점으로 천천히(가까울수록 느리게): 닿으면 아래 착지 판정이 걷기로 바꾼다
+        const a = this.autoAim(this.autopilot.target, 0, this.aim);
+        const dx = a.x - p.x;
+        const dy = a.y - p.y;
+        const dz = a.z - p.z;
+        const d = Math.hypot(dx, dy, dz) || 1;
+        const sp = Math.max(6, Math.min(AUTO.landSpeed, d * 1.4));
+        auto = { x: (dx / d) * sp, y: (dy / d) * sp, z: (dz / d) * sp };
+        autoK = 2.5;
+      }
+    }
+    // ── 돌진 토글(Q) / 뒤로(S) 누르면 해제 / 달·화성 가까이서 자동 해제(자동 돌진 중엔 위에서 처리) ──
     const near = this.nearestGround();
     const nearGap = this.gap(near);
     const stopEv: SpaceEvent = near === 'mars' ? 'cruiseMars' : near === 'wakppu' ? 'cruiseWakppu' : near === 'rhythm' ? 'cruiseRhythm' : 'cruiseMoon';
-    if (c.cruiseToggle) {
+    if (c.cruiseToggle && !ap) {
       if (this.cruising) {
         this.cruising = false;
         this.events.push('cruiseOff');
@@ -231,11 +374,11 @@ export class SpaceController {
         this.events.push('cruiseOn');
       }
     }
-    if (this.cruising && c.forward < -0.5) {
+    if (this.cruising && !this.autopilot && c.forward < -0.5) {
       this.cruising = false;
       this.events.push('cruiseOff');
     }
-    if (this.cruising && nearGap < SPACE.cruiseMoonStop) {
+    if (this.cruising && !this.autopilot && nearGap < SPACE.cruiseMoonStop) {
       this.cruising = false;
       this.events.push(stopEv);
     }
@@ -243,14 +386,16 @@ export class SpaceController {
     // 돌진: 앞으로 cruise 속도 고정, 좌우·위아래는 기본 속도로 살짝 조정
     const fwdSpeed = this.cruising ? SPACE.speed.cruise : nf * base;
     const side = this.cruising ? SPACE.speed.base : base;
-    const tx = fx * fwdSpeed + rx * ns * side;
-    const ty = fy * fwdSpeed + c.up * side * 0.8;
-    const tz = fz * fwdSpeed + rz * ns * side;
-    this.thrusting = this.cruising || mag > 0.01 || c.up !== 0;
+    const tx = auto ? auto.x : fx * fwdSpeed + rx * ns * side;
+    const ty = auto ? auto.y : fy * fwdSpeed + c.up * side * 0.8;
+    const tz = auto ? auto.z : fz * fwdSpeed + rz * ns * side;
+    this.thrusting = this.cruising || !!auto || mag > 0.01 || c.up !== 0;
     // 돌진은 0.5초 안에 최고 속도, 끝나면 빠르게 감속(해제 직후 멀리 미끄러지지 않게)
     if (this.events.includes('cruiseOff') || this.events.includes(stopEv)) this.braking = true;
     if (this.cruising || this.thrusting || this.speed < 2) this.braking = false;
-    const k = this.cruising || this.braking ? 4 : this.thrusting ? SPACE.k : SPACE.stopK;
+    // 자동 돌진을 S로 취소해도(S 입력이 이동으로 잡혀도) 빠르게 감속
+    if (this.events.includes('autoCancel')) this.braking = true;
+    const k = auto ? autoK : this.cruising || this.braking ? 4 : this.thrusting ? SPACE.k : SPACE.stopK;
     v.x = damp(v.x, tx, k, dt);
     v.y = damp(v.y, ty, k, dt);
     v.z = damp(v.z, tz, k, dt);
@@ -268,6 +413,8 @@ export class SpaceController {
     const landGap = this.gap(near);
     if (!this.cruising && landGap < SPACE.walk.landGap) {
       this.walking = true;
+      this.landedByAuto = !!this.autopilot;
+      this.autopilot = null;
       this.ground = near;
       this.cruising = false;
       this.braking = false;
