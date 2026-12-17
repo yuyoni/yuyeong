@@ -4,7 +4,7 @@ import { SPACE, marsCenter, moonCenter, wakppuCenter, type Vec3 } from '@/src/sp
 import { CONSTELLATIONS, fragmentPosition } from '@/src/space/constellations';
 import { CRACK_MAX, CrackField, IMPACT, stepKind } from '@/src/space/wakppu/crackField';
 import { DEFAULT_PROFILE, crackPlan, renderCrack, type CrackVoice } from '@/src/space/wakppu/crackSynth';
-import { WAKPPU_TYPES, ZONE_COUNT, buildBalls, buildZones, typeAt, typeIndex, zoneAt } from '@/src/space/wakppu/wakppuTypes';
+import { BALLS, CELL, HASH_K, WAKPPU_TYPES, buildBalls, cellGlsl, cellHash, tangentAxes, typeAt, typeIndex, wakppuCell } from '@/src/space/wakppu/wakppuTypes';
 import { pickVoice } from '@/src/space/voice';
 import { mulberry32 } from '@/src/game/player/appearance';
 import { avgSpectrum, shareAbove, shortTonal } from './helpers/spectrum';
@@ -48,39 +48,86 @@ describe('왁뿌 행성 위치', () => {
   });
 });
 
-describe('왁뿌 종류·구역', () => {
+describe('왁뿌 종류·칸', () => {
+  const R = SPACE.wakppuR;
   const face = unit({ x: 1, y: 0.3, z: -0.2 });
-  const zones = buildZones(face, SPACE.wakppuR);
   it('종류가 16가지 이상이고 이름·색이 다 다르다', () => {
     expect(WAKPPU_TYPES.length).toBeGreaterThanOrEqual(16);
     expect(new Set(WAKPPU_TYPES.map((t) => t.id)).size).toBe(WAKPPU_TYPES.length);
     expect(new Set(WAKPPU_TYPES.map((t) => t.name)).size).toBe(WAKPPU_TYPES.length);
     expect(new Set(WAKPPU_TYPES.map((t) => t.pattern)).size).toBe(8);
   });
-  it('구역이 셰이더 배열 크기 안, 모든 종류가 행성에 있다', () => {
-    expect(zones.length).toBeLessThanOrEqual(ZONE_COUNT);
-    expect(zones.length).toBeGreaterThanOrEqual(24);
-    expect(new Set(zones.map((z) => z.type)).size).toBe(WAKPPU_TYPES.length);
-    for (const z of zones) expect(Math.hypot(z.dir.x, z.dir.y, z.dir.z)).toBeCloseTo(1, 6);
+  it('칸 해시는 정수 범위 안, 셰이더 문자열이 같은 계수를 쓴다', () => {
+    for (let x = -22; x <= 22; x += 7)
+      for (let y = -22; y <= 22; y += 5) {
+        const h = cellHash(x, y, -x - y, 0, 251);
+        expect(Number.isInteger(h)).toBe(true);
+        expect(h).toBeGreaterThanOrEqual(0);
+        expect(h).toBeLessThan(251);
+      }
+    for (const k of HASH_K) expect(cellGlsl).toContain(`${k.toFixed(1)}`);
+    expect(cellGlsl).toContain(`${CELL.toFixed(1)}`);
   });
-  it('착륙 지점 둘레 네 방향은 서로 다른 종류', () => {
-    const { right, fwd } = { right: unit({ x: face.z, y: 0, z: -face.x }), fwd: v() };
-    void fwd;
-    const a = 25 / SPACE.wakppuR;
-    const near = [0, 1, 2, 3].map((i) => {
-      const th = (i / 4) * Math.PI * 2;
-      const up = unit({ x: face.y * right.z - face.z * right.y, y: face.z * right.x - face.x * right.z, z: face.x * right.y - face.y * right.x });
-      const d = { x: right.x * Math.cos(th) + up.x * Math.sin(th), y: right.y * Math.cos(th) + up.y * Math.sin(th), z: right.z * Math.cos(th) + up.z * Math.sin(th) };
-      return zones[zoneAt(zones, unit({ x: face.x + d.x * a, y: face.y + d.y * a, z: face.z + d.z * a }))].type;
-    });
-    expect(new Set(near).size).toBe(4);
+  it('가장 가까운 칸 중심을 고른다(f1 ≤ f2)', () => {
+    const r = mulberry32(3);
+    for (let i = 0; i < 200; i++) {
+      const d = unit({ x: r() - 0.5, y: r() - 0.5, z: r() - 0.5 });
+      const c = wakppuCell(d.x * R, d.y * R, d.z * R);
+      expect(c.f1).toBeLessThanOrEqual(c.f2);
+      expect(Math.hypot(d.x * R - c.cx, d.y * R - c.cy, d.z * R - c.cz)).toBeCloseTo(c.f1, 6);
+      expect(c.f1).toBeLessThan(CELL * 1.5);
+      expect(typeAt(d, R)).toBe(c.type);
+    }
   });
-  it('커다란 왁뿌볼: 모든 종류, 겹치지 않고, 착륙 지점은 비어 있다', () => {
-    const balls = buildBalls();
+  it('칸이 작다: 행성 위 100u를 걸으면 서로 다른 칸을 여러 번 지난다', () => {
+    const { right } = tangentAxes(face);
+    const cells = new Set<string>();
+    let changes = 0;
+    let last = -1;
+    for (let s = 0; s <= 100; s += 0.5) {
+      const a = s / R;
+      const d = unit({ x: face.x * Math.cos(a) + right.x * Math.sin(a), y: face.y * Math.cos(a) + right.y * Math.sin(a), z: face.z * Math.cos(a) + right.z * Math.sin(a) });
+      const c = wakppuCell(d.x * R, d.y * R, d.z * R);
+      cells.add(`${c.cx.toFixed(3)},${c.cy.toFixed(3)},${c.cz.toFixed(3)}`);
+      if (c.type !== last) changes++;
+      last = c.type;
+    }
+    expect(cells.size).toBeGreaterThanOrEqual(4);
+    expect(changes).toBeGreaterThanOrEqual(4);
+  });
+  it('착륙 지점 반경 80u 안에 16종이 다 있다, 행성 전체로는 종류가 고르게', () => {
+    const { right, fwd } = tangentAxes(face);
+    const near = new Set<number>();
+    for (let x = -80; x <= 80; x += 3)
+      for (let z = -80; z <= 80; z += 3) {
+        if (Math.hypot(x, z) > 80) continue;
+        near.add(typeAt({ x: face.x * R + right.x * x + fwd.x * z, y: face.y * R + right.y * x + fwd.y * z, z: face.z * R + right.z * x + fwd.z * z }, R));
+      }
+    expect(near.size).toBe(WAKPPU_TYPES.length);
+    const r = mulberry32(8);
+    const count = new Array(WAKPPU_TYPES.length).fill(0);
+    const N = 6000;
+    for (let i = 0; i < N; i++) count[typeAt({ x: r() - 0.5, y: r() - 0.5, z: r() - 0.5 }, R)]++;
+    for (const c of count) {
+      expect(c / N).toBeGreaterThan(0.025);
+      expect(c / N).toBeLessThan(0.11);
+    }
+  });
+  it('커다란 왁뿌볼: 착륙 지점 둘레 16종 + 행성 전체(뒤쪽 반구에도), 겹치지 않고 착륙 지점은 비어 있다', () => {
+    const balls = buildBalls(face, R);
+    expect(balls.length).toBeGreaterThanOrEqual(BALLS.hub + 90);
+    const hub = balls.slice(0, BALLS.hub);
+    expect(new Set(hub.map((b) => b.type)).size).toBe(WAKPPU_TYPES.length);
+    for (const b of hub) expect(Math.acos(Math.min(1, b.dir.x * face.x + b.dir.y * face.y + b.dir.z * face.z)) * R).toBeLessThan(50);
+    expect(balls.filter((b) => b.dir.x * face.x + b.dir.y * face.y + b.dir.z * face.z < 0).length).toBeGreaterThan(35);
     expect(new Set(balls.map((b) => b.type)).size).toBe(WAKPPU_TYPES.length);
-    for (const b of balls) expect(Math.hypot(b.x, b.z)).toBeGreaterThan(6);
+    const ang = (a: Vec3, b2: Vec3) => Math.acos(Math.min(1, a.x * b2.x + a.y * b2.y + a.z * b2.z)) * R;
+    for (const b of balls) {
+      expect(Math.hypot(b.dir.x, b.dir.y, b.dir.z)).toBeCloseTo(1, 6);
+      expect(ang(b.dir, face)).toBeGreaterThan(6);
+    }
     for (let i = 0; i < balls.length; i++)
-      for (let j = i + 1; j < balls.length; j++) expect(Math.hypot(balls[i].x - balls[j].x, balls[i].z - balls[j].z)).toBeGreaterThan(balls[i].r + balls[j].r);
+      for (let j = i + 1; j < balls.length; j++) expect(ang(balls[i].dir, balls[j].dir)).toBeGreaterThan(balls[i].r + balls[j].r);
   });
 });
 
@@ -224,11 +271,6 @@ describe('왁뿌 소리(빠삭·빠자작·뽀드득)', () => {
     expect(plan('lemon')[0].rate).toBeGreaterThan(choco[0].rate + 0.4);
     // 기본(종류 모름)은 예전 구성 그대로
     expect(crackPlan('snap', 0.5, mulberry32(1), DEFAULT_PROFILE).map((l) => l.voice)).toEqual(['snap', 'shell']);
-  });
-  it('밟은 방향의 종류(typeAt) = 그 구역 종류', () => {
-    const face = { x: 0.3, y: 0.9, z: -0.2 };
-    const zones = buildZones(face, SPACE.wakppuR);
-    for (const z of zones) expect(typeAt(zones, { x: z.dir.x * 460, y: z.dir.y * 460, z: z.dir.z * 460 })).toBe(z.type);
   });
   it('상황별 구성: 걸음·금·와장창 모두 바사삭이 바탕, 착지는 네 소리 다', () => {
     const rng = mulberry32(1);

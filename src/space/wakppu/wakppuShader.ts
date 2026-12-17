@@ -5,7 +5,7 @@
  */
 import { noise3Glsl } from '../shaders';
 import { CRACK_MAX } from './crackField';
-import { ZONE_COUNT, WAKPPU_TYPES } from './wakppuTypes';
+import { WAKPPU_TYPES, cellGlsl } from './wakppuTypes';
 
 const common = /* glsl */ `
 ${noise3Glsl}
@@ -57,15 +57,15 @@ vec2 wkVoro3(vec3 x) {
 vec3 wkHue(float h) {
   return clamp(abs(mod(h * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0);
 }
-// 껍질 색. n: 표면 법선, c: 무늬 중심 축(구역 중심 / 공 꼭대기), v: 시선, s: 큰 무늬 배율,
+// 껍질 색. n: 표면 법선, c: 무늬 중심 축(칸 중심 / 공 꼭대기), cen: 중심에 가까운 정도(0 가장자리 ~ 1 중심), v: 시선, s: 큰 무늬 배율,
 // fine: 잔무늬(점·반짝이) 밀도(단위 구 기준, 실제 크기에 맞춘다), fade: 멀면 0(잔무늬 깜박임 방지)
-vec3 wkShell(vec3 a, vec3 b, float pat, vec3 n, vec3 c, vec3 v, float s, float fine, float fade, float time, out float sparkle) {
+vec3 wkShell(vec3 a, vec3 b, float pat, vec3 n, vec3 c, float cen, vec3 v, float s, float fine, float fade, float time, out float sparkle) {
   sparkle = 0.0;
   float m = fbm3d(n * 7.0 * s);
   vec3 col = a;
   if (pat < 0.5) {
     // 그라데이션(과일 볼 빛깔): 중심 쪽이 보조색
-    col = mix(a, b, smoothstep(0.2, 1.0, dot(n, c)) * 0.65 + (m - 0.5) * 0.25);
+    col = mix(a, b, smoothstep(0.2, 1.0, cen) * 0.65 + (m - 0.5) * 0.25);
   } else if (pat < 1.5) {
     // 점박이(달걀·레몬 껍질·딸기 씨·민트초코 칩)
     float sp = smoothstep(0.6, 0.66, fbm3d(n * 7.0 * fine + 3.1));
@@ -139,15 +139,13 @@ void main() {
 
 /** 행성 표면 */
 export const wakppuPlanetFrag = /* glsl */ `
-#define ZN ${ZONE_COUNT}
 #define TN ${WAKPPU_TYPES.length}
 #define CN ${CRACK_MAX}
 uniform vec3 uSunDir;
 uniform vec3 uCamPos;
 uniform float uRadius;
 uniform float uTime;
-// uniform 예산을 아끼려고 묶는다: 구역 = (방향 xyz, 종류), 껍질 = (색 rgb, 무늬)
-uniform vec4 uZone[ZN];
+// 껍질 = (색 rgb, 무늬). 구역은 uniform 없이 셰이더 안에서 칸 계산(wkCell, CPU와 같은 해시)
 uniform vec4 uShell[TN];
 uniform vec3 uShell2[TN];
 uniform vec3 uFill[TN];
@@ -156,24 +154,22 @@ uniform vec2 uCrackB[CN];
 varying vec3 vN;
 varying vec3 vW;
 ${common}
+${cellGlsl}
 void main() {
   vec3 n = normalize(vN);
   vec3 v = normalize(uCamPos - vW);
-  // 구역(가장 가까운 중심) + 경계(두 구역이 맞붙은 이음매)
-  int zi = 0;
-  float best = -2.0;
-  float second = -2.0;
-  for (int i = 0; i < ZN; i++) {
-    float d = dot(n, uZone[i].xyz);
-    if (d > best) { second = best; best = d; zi = i; }
-    else if (d > second) { second = d; }
-  }
-  int ti = int(uZone[zi].w + 0.5);
-  float seam = 1.0 - smoothstep(0.0, 0.0035, best - second);
+  // 작은 칸(지름 약 22u) + 이음매(두 칸이 맞붙은 곳)
+  float f1;
+  float f2;
+  vec4 cell = wkCell(n * uRadius, f1, f2);
+  int ti = int(cell.w + 0.5);
+  vec3 cdir = normalize(cell.xyz);
+  float cen = 1.0 - clamp(f1 / (WK_CELL * 0.75), 0.0, 1.0);
+  float seam = 1.0 - smoothstep(0.0, 0.5, f2 - f1);
   float sparkle;
   // 잔무늬: 실제 크기 약 0.15u, 카메라가 40u보다 멀면 서서히 없앤다
   float fade = 1.0 - smoothstep(25.0, 90.0, length(uCamPos - vW));
-  vec3 shell = wkShell(uShell[ti].rgb, uShell2[ti], uShell[ti].w, n, uZone[zi].xyz, v, 1.0, uRadius, fade, uTime, sparkle);
+  vec3 shell = wkShell(uShell[ti].rgb, uShell2[ti], uShell[ti].w, n, cdir, cen, v, 1.0, uRadius, fade, uTime, sparkle);
   vec3 fill = uFill[ti];
   // ── 금 ──
   float crack = 0.0;
@@ -246,7 +242,7 @@ void main() {
   vec3 wn = normalize(vWN);
   vec3 v = normalize(uCamPos - vW);
   float sparkle;
-  vec3 shell = wkShell(uShellA, uShellB, uPatN, n, uUp, v, 2.2, 12.0, 1.0, uTime, sparkle);
+  vec3 shell = wkShell(uShellA, uShellB, uPatN, n, uUp, dot(n, uUp), v, 2.2, 12.0, 1.0, uTime, sparkle);
   float ang = acos(clamp(dot(n, normalize(uHit)), -1.0, 1.0));
   float R0 = uProg * 3.3;
   float wob = fbm3d(n * 3.0 + uSeed) - 0.5;

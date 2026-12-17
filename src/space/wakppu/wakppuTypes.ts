@@ -2,7 +2,8 @@
  * 왁뿌 행성 데이터(순수, 테스트 대상).
  * 왁뿌볼 = 왁스(wax) + 뿌시기 + 볼: 얇고 단단한 왁스 껍질 속에 말랑한 속(말랑이·젤·크림)이 든 촉감 장난감.
  * 누르면 껍질이 "빠지직" 갈라지며 속이 보인다. 과일·디저트 테마, 반짝이·마블·오로라 등 종류가 많다.
- * 행성 표면은 여러 종류의 왁뿌 껍질 "구역"으로 나뉘고(구면 보로노이), 착륙 지점 둘레에는 커다란 왁뿌볼들이 놓여 있다.
+ * 행성 표면은 지름 약 22u의 작은 칸(3D 보로노이)이 다닥다닥 붙어 있고 칸마다 16종 중 하나,
+ * 커다란 왁뿌볼은 착륙 지점 둘레(16종 하나씩)와 행성 전체에 흩어져 있다.
  */
 import type { Vec3 } from '../spaceMath';
 import type { SoundProfile } from './crackSynth';
@@ -54,14 +55,101 @@ export const WAKPPU_TYPES: readonly WakppuType[] = [
 
 export const typeIndex = (id: string): number => WAKPPU_TYPES.findIndex((t) => t.id === id);
 
-/** 구역: 구면 위 중심 방향(행성 중심 기준 단위 벡터) + 종류 번호 */
-export interface WakppuZone {
-  dir: Vec3;
-  type: number;
+/**
+ * 구역: 지름 약 CELL(u)의 작은 칸이 행성 표면에 다닥다닥(3D 보로노이). 칸마다 16종 중 하나.
+ * 칸 계산은 셰이더(화면)와 여기(소리·HUD)가 똑같아야 해서, 정수 좌표만 쓰는 해시를 같은 상수로 양쪽에 쓴다
+ * (float32 GPU에서도 정수 곱·mod는 정확하다: 좌표가 ±25 안이라 값이 수만 이하).
+ */
+export const CELL = 22;
+/** 해시 다항식 계수(셰이더 문자열도 이 배열로 만든다) */
+export const HASH_K = [3, 5, 7, 11, 13, 17, 19, 23, 29, 31] as const;
+
+/** 정수 칸 좌표 해시(0 ≤ 값 < m). GLSL mod와 같은 식(x − m·floor(x/m)) */
+export function cellHash(x: number, y: number, z: number, salt: number, m: number): number {
+  const K = HASH_K;
+  const v = x * x * K[0] + y * y * K[1] + z * z * K[2] + x * y * K[3] + y * z * K[4] + z * x * K[5] + x * K[6] + y * K[7] + z * K[8] + salt * K[9];
+  return v - m * Math.floor(v / m);
 }
 
-/** 구역 수 상한(셰이더 배열 크기) */
-export const ZONE_COUNT = 30;
+/** 셰이더용 같은 해시·칸 함수(GLSL 문자열) */
+export const cellGlsl = /* glsl */ `
+#define WK_CELL ${CELL.toFixed(1)}
+float wkCellHash(vec3 c, float salt, float m) {
+  float v = c.x * c.x * ${HASH_K[0].toFixed(1)} + c.y * c.y * ${HASH_K[1].toFixed(1)} + c.z * c.z * ${HASH_K[2].toFixed(1)}
+    + c.x * c.y * ${HASH_K[3].toFixed(1)} + c.y * c.z * ${HASH_K[4].toFixed(1)} + c.z * c.x * ${HASH_K[5].toFixed(1)}
+    + c.x * ${HASH_K[6].toFixed(1)} + c.y * ${HASH_K[7].toFixed(1)} + c.z * ${HASH_K[8].toFixed(1)} + salt * ${HASH_K[9].toFixed(1)};
+  return v - m * floor(v / m);
+}
+// p: 행성 중심 기준 위치(u). 반환 xyz = 칸 중심점, w = 종류. f1 = 중심까지, f2 = 두 번째로 가까운 중심까지(u)
+vec4 wkCell(vec3 p, out float f1, out float f2) {
+  vec3 g = floor(p / WK_CELL);
+  f1 = 1e9;
+  f2 = 1e9;
+  vec3 bestFp = vec3(0.0);
+  vec3 bestC = vec3(0.0);
+  for (int k = -1; k <= 1; k++)
+  for (int j = -1; j <= 1; j++)
+  for (int i = -1; i <= 1; i++) {
+    vec3 c = g + vec3(float(i), float(j), float(k));
+    vec3 jit = vec3(wkCellHash(c, 1.0, 61.0), wkCellHash(c, 2.0, 61.0), wkCellHash(c, 3.0, 61.0)) / 61.0;
+    vec3 fp = (c + 0.15 + jit * 0.7) * WK_CELL;
+    float d = distance(p, fp);
+    if (d < f1) {
+      f2 = f1;
+      f1 = d;
+      bestFp = fp;
+      bestC = c;
+    } else if (d < f2) {
+      f2 = d;
+    }
+  }
+  return vec4(bestFp, mod(wkCellHash(bestC, 0.0, 251.0), ${WAKPPU_TYPES.length}.0));
+}
+`;
+
+export interface CellInfo {
+  type: number;
+  /** 칸 중심점(행성 중심 기준, u) */
+  cx: number;
+  cy: number;
+  cz: number;
+  f1: number;
+  f2: number;
+}
+
+/** 행성 중심 기준 위치 p(u)의 칸(셰이더 wkCell과 같은 계산) */
+export function wakppuCell(px: number, py: number, pz: number): CellInfo {
+  const gx = Math.floor(px / CELL);
+  const gy = Math.floor(py / CELL);
+  const gz = Math.floor(pz / CELL);
+  const out: CellInfo = { type: 0, cx: 0, cy: 0, cz: 0, f1: 1e9, f2: 1e9 };
+  for (let k = -1; k <= 1; k++)
+    for (let j = -1; j <= 1; j++)
+      for (let i = -1; i <= 1; i++) {
+        const x = gx + i;
+        const y = gy + j;
+        const z = gz + k;
+        const fx = (x + 0.15 + (cellHash(x, y, z, 1, 61) / 61) * 0.7) * CELL;
+        const fy = (y + 0.15 + (cellHash(x, y, z, 2, 61) / 61) * 0.7) * CELL;
+        const fz = (z + 0.15 + (cellHash(x, y, z, 3, 61) / 61) * 0.7) * CELL;
+        const d = Math.hypot(px - fx, py - fy, pz - fz);
+        if (d < out.f1) {
+          out.f2 = out.f1;
+          out.f1 = d;
+          out.type = cellHash(x, y, z, 0, 251) % WAKPPU_TYPES.length;
+          out.cx = fx;
+          out.cy = fy;
+          out.cz = fz;
+        } else if (d < out.f2) out.f2 = d;
+      }
+  return out;
+}
+
+/** 이 방향(행성 중심 기준, 길이 무관)의 표면에 있는 왁뿌 종류 번호 */
+export function typeAt(dir: Vec3, radius: number): number {
+  const l = Math.hypot(dir.x, dir.y, dir.z) || 1;
+  return wakppuCell((dir.x / l) * radius, (dir.y / l) * radius, (dir.z / l) * radius).type;
+}
 
 const norm = (v: Vec3): Vec3 => {
   const l = Math.hypot(v.x, v.y, v.z) || 1;
@@ -69,7 +157,7 @@ const norm = (v: Vec3): Vec3 => {
 };
 const dot = (a: Vec3, b: Vec3) => a.x * b.x + a.y * b.y + a.z * b.z;
 
-/** 지구 쪽 방향(face) 둘레 접평면 축 */
+/** 지구 쪽 면 방향(face) 둘레 접평면 축 */
 export function tangentAxes(face: Vec3): { right: Vec3; fwd: Vec3 } {
   const up = norm(face);
   let right = { x: up.z, y: 0, z: -up.x };
@@ -79,84 +167,55 @@ export function tangentAxes(face: Vec3): { right: Vec3; fwd: Vec3 } {
   return { right, fwd };
 }
 
-/**
- * 구역 배치(결정적). face = 지구 쪽 면 방향(착륙 지점). 착륙 지점 둘레 4곳에 서로 다른 종류를 두어
- * 내리자마자 여러 왁뿌가 보이게 하고, 나머지는 피보나치 구면 점에 모든 종류를 돌아가며 둔다.
- */
-export function buildZones(face: Vec3, radius: number): WakppuZone[] {
-  const up = norm(face);
-  const { right, fwd } = tangentAxes(up);
-  const out: WakppuZone[] = [];
-  // 착륙 지점 둘레(약 30u 떨어진 네 방향)
-  const a = 30 / radius;
-  const hub = ['mango', 'strawberry', 'seasalt', 'mintchoco'];
-  const dirs = [right, fwd, { x: -right.x, y: -right.y, z: -right.z }, { x: -fwd.x, y: -fwd.y, z: -fwd.z }];
-  hub.forEach((id, i) => {
-    const d = dirs[i];
-    out.push({ dir: norm({ x: up.x * Math.cos(a) + d.x * Math.sin(a), y: up.y * Math.cos(a) + d.y * Math.sin(a), z: up.z * Math.cos(a) + d.z * Math.sin(a) }), type: typeIndex(id) });
-  });
-  // 나머지: 피보나치 구면 n점 중 하나 건너 하나(착륙 지점 가까운 점은 건너뛴다)
-  const n = (ZONE_COUNT - out.length) * 2;
-  const golden = Math.PI * (3 - Math.sqrt(5));
-  let t = 0;
-  for (let i = 0; i < n && out.length < ZONE_COUNT; i += 2) {
-    const y = 1 - ((i + 0.5) / n) * 2;
-    const r = Math.sqrt(1 - y * y);
-    const th = golden * i;
-    const d = { x: Math.cos(th) * r, y, z: Math.sin(th) * r };
-    if (dot(d, up) > Math.cos(0.32)) continue;
-    out.push({ dir: d, type: (t * 7 + 3) % WAKPPU_TYPES.length });
-    t++;
-  }
-  return out;
-}
-
-/** 이 방향(행성 중심 기준)에 있는 왁뿌 종류 번호 */
-export function typeAt(zones: readonly WakppuZone[], dir: Vec3): number {
-  const l = Math.hypot(dir.x, dir.y, dir.z) || 1;
-  return zones[zoneAt(zones, { x: dir.x / l, y: dir.y / l, z: dir.z / l })].type;
-}
-
-/** 이 방향(행성 중심 기준)의 구역 번호 */
-export function zoneAt(zones: readonly WakppuZone[], dir: Vec3): number {
-  let best = 0;
-  let bestD = -2;
-  for (let i = 0; i < zones.length; i++) {
-    const d = dot(zones[i].dir, dir);
-    if (d > bestD) {
-      bestD = d;
-      best = i;
-    }
-  }
-  return best;
-}
-
-/** 착륙 지점 둘레의 커다란 왁뿌볼(자리 로컬: x 오른쪽, z 앞, 반지름 u, 종류) */
+/** 커다란 왁뿌볼: 행성 중심 기준 방향(단위 벡터), 반지름(u), 종류 */
 export interface BallSpec {
-  x: number;
-  z: number;
+  dir: Vec3;
   r: number;
   type: number;
 }
 
-/** 결정적 배치: 모든 종류가 한 번 이상, 착륙 지점(반경 6u)은 비운다 */
-export function buildBalls(count = 24): BallSpec[] {
+export const BALLS = {
+  /** 착륙 지점 둘레(16종 하나씩) */
+  hub: 16,
+  /** 행성 전체에 고르게 */
+  global: 104,
+} as const;
+
+/**
+ * 결정적 배치: 착륙 지점 둘레 7~45u에 16종 하나씩(처음 내리면 다 보이게) + 행성 전체에 피보나치 구면 점으로 고르게.
+ * 서로 겹치지 않고 착륙 지점(반경 6u)은 비운다.
+ */
+export function buildBalls(face: Vec3, radius: number): BallSpec[] {
+  const up = norm(face);
+  const { right, fwd } = tangentAxes(up);
   const out: BallSpec[] = [];
   let seed = 12345;
   const rnd = () => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     return seed / 4294967296;
   };
+  const free = (d: Vec3, r: number) => out.every((b) => Math.acos(Math.min(1, dot(b.dir, d))) * radius > b.r + r + 1.2) && Math.acos(Math.min(1, dot(up, d))) * radius > 6 + r;
   let guard = 0;
-  while (out.length < count && guard++ < 2000) {
+  while (out.length < BALLS.hub && guard++ < 4000) {
     const ang = rnd() * Math.PI * 2;
-    const dist = 7 + Math.sqrt(rnd()) * 45;
+    const dist = 7 + Math.sqrt(rnd()) * 38;
     const r = 0.7 + rnd() * 1.6;
     const x = Math.cos(ang) * dist;
     const z = Math.sin(ang) * dist;
-    // 서로 겹치지 않게
-    if (out.some((b) => Math.hypot(b.x - x, b.z - z) < b.r + r + 1.2)) continue;
-    out.push({ x, z, r, type: out.length % WAKPPU_TYPES.length });
+    const d = norm({ x: up.x * radius + right.x * x + fwd.x * z, y: up.y * radius + right.y * x + fwd.y * z, z: up.z * radius + right.z * x + fwd.z * z });
+    if (!free(d, r)) continue;
+    out.push({ dir: d, r, type: out.length % WAKPPU_TYPES.length });
+  }
+  const n = BALLS.global;
+  const golden = Math.PI * (3 - Math.sqrt(5));
+  for (let i = 0; i < n; i++) {
+    const y = 1 - ((i + 0.5) / n) * 2;
+    const rr = Math.sqrt(1 - y * y);
+    const th = golden * i + rnd() * 0.3;
+    const d = norm({ x: Math.cos(th) * rr, y, z: Math.sin(th) * rr });
+    const r = 0.9 + rnd() * 2.2;
+    if (!free(d, r)) continue;
+    out.push({ dir: d, r, type: (i * 5 + 3) % WAKPPU_TYPES.length });
   }
   return out;
 }
