@@ -46,7 +46,7 @@ export const DESKTOP_ROWS: Row[] = [
   [['Q'], '물살 타기 (수면에서만) / 우주에선 돌진 / 달에선 질주'],
   [['1~4'], '이모트'],
   [['Enter'], '채팅'],
-  [['R'], '우주로 / 지구로 돌아가기 (하늘의 토끼 달을 눌러도 우주로)'],
+  [['R'], '바다 → 하늘 → 우주 순환'],
   [['E'], '물고기 잡기 (물속에서 가까이) / 달토끼에게 말 걸기 (달에서)'],
   [['F'], '달토끼와 같이 사진 (달에서)'],
   [['M', 'B', 'P', 'K', 'Esc'], '지도 / 도감 / 여권 / 캐릭터 / 설정'],
@@ -64,6 +64,23 @@ export const TOUCH_ROWS: Row[] = [
   [['💬'], '채팅'],
 ];
 
+export const SKY_DESKTOP_ROWS: Row[] = [
+  [['W', 'A', 'S', 'D'], '바람을 가르며 앞뒤·좌우 비행'],
+  [['마우스 드래그'], '시선과 비행 방향 조절'],
+  [['Space', 'C'], '상승 / 하강'],
+  [['Shift'], '속도 올려 활공'],
+  [['R'], '바다 → 하늘 → 우주 순환'],
+  [['M', 'B', 'P', 'K', 'Esc'], '지도 / 도감 / 여권 / 캐릭터 / 설정'],
+  [['H'], '이 도움말'],
+];
+
+export const SKY_TOUCH_ROWS: Row[] = [
+  [['왼쪽 조이스틱'], '이동'],
+  [['화면 드래그'], '시선과 비행 방향 조절'],
+  [['위 / 아래 버튼'], '상승 / 하강'],
+  [['번개 버튼'], '빠르게 활공'],
+];
+
 function Kbd({ children }: { children: string }) {
   return (
     <kbd className="inline-flex min-w-[26px] items-center justify-center rounded-md border border-foam/25 border-b-[3px] bg-deep/80 px-1.5 py-0.5 font-sans text-caption font-semibold text-foam">
@@ -72,7 +89,7 @@ function Kbd({ children }: { children: string }) {
   );
 }
 
-export function HelpPopover({ touch }: { touch: boolean }) {
+export function HelpPopover({ touch, sky = false }: { touch: boolean; sky?: boolean }) {
   const screen = useGame((s) => s.screen);
   const pinned = useHelp((s) => s.pinned);
   const auto = useHelp((s) => s.auto);
@@ -90,7 +107,7 @@ export function HelpPopover({ touch }: { touch: boolean }) {
   }, [screen, setAuto]);
 
   const open = helpVisible(hover, pinned, auto);
-  const rows = touch ? TOUCH_ROWS : DESKTOP_ROWS;
+  const rows = sky ? (touch ? SKY_TOUCH_ROWS : SKY_DESKTOP_ROWS) : touch ? TOUCH_ROWS : DESKTOP_ROWS;
 
   const enter = () => {
     if (touch) return;

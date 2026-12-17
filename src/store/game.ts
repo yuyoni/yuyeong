@@ -64,8 +64,8 @@ export interface SpawnOption {
 interface GameState {
   screen: Screen;
   /** 시작 화면에서 고른 목적지(로딩 문구용) */
-  entry: 'ocean' | 'space';
-  setEntry: (e: 'ocean' | 'space') => void;
+  entry: 'ocean' | 'sky' | 'space';
+  setEntry: (e: 'ocean' | 'sky' | 'space') => void;
   profile: Profile;
   spawn: Geo;
   spawnId: string;
