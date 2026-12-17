@@ -7,6 +7,7 @@
 import { net } from '@/src/net/NetClient';
 import { spaceFlight, useRealm } from './flightState';
 import { closeRabbitPhoto } from './moonRabbits/actions';
+import { endRace } from './mars/actions';
 import { resolveLandingSpot } from '@/src/game/spawn';
 import { engine, teleportOrigin } from '@/src/game/engine';
 import { cameraState, requestCameraSnap } from '@/src/game/player/CameraRig';
@@ -17,7 +18,7 @@ import { useGame } from '@/src/store/game';
 import { useSettings } from '@/src/store/settings';
 import type { Geo } from '@/src/world/geo';
 import { createSample } from '@/src/world/WorldData';
-import { SPACE, dirToGeo, geoToDir, moonCenter, positionAbove, sunDirectionAt } from './spaceMath';
+import { SPACE, dirToGeo, geoToDir, marsCenter, moonCenter, positionAbove, sunDirectionAt, wakppuCenter } from './spaceMath';
 
 export { useRealm, spaceFlight, type Realm } from './flightState';
 
@@ -72,6 +73,8 @@ export async function launchToSpace(opts: { faceMoon?: boolean } = {}): Promise<
   f.ctrl.reset(pos);
   sunDirectionAt(useSettings.getState().sky, new Date(), geo, debugState.timeOverride, f.sun);
   moonCenter(f.ctrl.moon);
+  marsCenter(f.ctrl.mars);
+  wakppuCenter(f.ctrl.wakppu);
   const view = opts.faceMoon ? moonView(pos, f.ctrl.moon) : launchView(geo);
   input.yaw = view.yaw;
   input.pitch = view.pitch;
@@ -95,6 +98,7 @@ export async function returnToEarth(): Promise<void> {
   const f = spaceFlight;
   if (useRealm.getState().realm !== 'space' || f.busy) return;
   f.busy = true;
+  endRace();
   useRealm.setState({ fading: true });
   await sleep(FADE_MS);
   const p = f.ctrl.pos;
@@ -131,6 +135,7 @@ if (typeof window !== 'undefined') {
     (screen) => {
       if (screen === 'playing' || useRealm.getState().realm !== 'space') return;
       closeRabbitPhoto();
+      endRace();
       input.yaw = saved.yaw;
       input.pitch = saved.pitch;
       input.camDist = input.camDistTarget = saved.dist;

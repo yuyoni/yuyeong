@@ -1,11 +1,17 @@
 'use client';
-/** 우주 HUD: 좌상단 비행 정보, 달토끼 버튼, 하단 조작 안내. 우상단 홈바는 바다와 같은 TopRightBar(realm='space') */
+/** 우주 HUD: 좌상단 비행 정보, 달토끼·일론 머스크 버튼, 레이스 초대·화면, 하단 조작 안내. 우상단 홈바는 바다와 같은 TopRightBar(realm='space') */
 import { useEffect } from 'react';
-import { Camera, MessageCircleHeart, Sparkles } from 'lucide-react';
+import { Camera, Car, MessageCircleHeart, Sparkles } from 'lucide-react';
 import { anyModalOpen } from '@/src/ui/panelControl';
 import { usePhoto } from './moonRabbits/rabbitState';
 import { startRabbitPhoto, talkToRabbits } from './moonRabbits/actions';
 import { PhotoOverlay } from './moonRabbits/PhotoOverlay';
+import { useElon } from './mars/elonState';
+import { closeOffer, startRace, talkToElon } from './mars/actions';
+import { TeslaRace } from './mars/race/TeslaRace';
+import { TESLA_CAP_SCORE, useRewards } from '@/src/store/rewards';
+import { useWakppu } from './wakppu/wakppuState';
+import { WAKPPU_TYPES } from './wakppu/wakppuTypes';
 import { useStarbook } from '@/src/store/starbook';
 import { CONSTELLATIONS } from './constellations';
 import { useGame } from '@/src/store/game';
@@ -25,7 +31,15 @@ export function SpaceHud({ compact }: { compact: boolean }) {
   const rabbitNear = usePhoto((s) => s.near);
   const rabbitKm = usePhoto((s) => s.km);
   const photoPhase = usePhoto((s) => s.phase);
-  // E: 달토끼에게 말 걸기, F: 같이 사진
+  const wakKm = useWakppu((s) => s.km);
+  const wakZone = useWakppu((s) => s.zone);
+  const elonNear = useElon((s) => s.near);
+  const elonKm = useElon((s) => s.km);
+  const offer = useElon((s) => s.offer);
+  const racing = useElon((s) => s.race);
+  const raceBest = useRewards((s) => s.raceBest);
+  const hasCap = useRewards((s) => s.teslaCap);
+  // E: 달토끼·일론에게 말 걸기, F: 토끼와 사진 / 일론 옆이면 테슬라 레이스(각자 가까울 때만 동작)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.code !== 'KeyE' && e.code !== 'KeyF') || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -34,7 +48,11 @@ export function SpaceHud({ compact }: { compact: boolean }) {
       const g = useGame.getState();
       if (anyModalOpen(g.panels) || g.panels.chat) return;
       e.preventDefault();
-      if (e.code === 'KeyE') talkToRabbits();
+      if (useElon.getState().race) return;
+      if (e.code === 'KeyE') {
+        talkToRabbits();
+        talkToElon();
+      } else if (useElon.getState().near) startRace();
       else startRabbitPhoto();
     };
     window.addEventListener('keydown', onKey);
@@ -45,11 +63,22 @@ export function SpaceHud({ compact }: { compact: boolean }) {
       <div className="pointer-events-none fixed left-5 top-5 z-10">
         <div className="glass px-4 py-3 text-caption text-foam tabular">
           <div className="mb-1 text-body font-bold">🌌 우주</div>
-          {!hud.onMoon && <div>고도 {fmt(hud.altKm)} km</div>}
+          {!hud.walkOn && <div>고도 {fmt(hud.altKm)} km</div>}
           <div>속도 {fmt(hud.speedKps)} km/s</div>
           <div className="text-mist">아래: {fmtGeo(hud.lat, hud.lon)}</div>
           {hud.cruising && <div className="mt-1 font-bold text-sun">🚀 돌진 중 · Q로 멈추기</div>}
-          {hud.onMoon && <div className="mt-1 font-bold text-sun">{hud.sprinting ? '🐇 질주 중 · Q로 멈추기' : '🌙 달 위를 걷는 중 · Q 질주 · Space 점프 · 꾹 누르면 우주로'}</div>}
+          {hud.walkOn && (
+            <div className="mt-1 font-bold text-sun">
+              {hud.walkOn === 'wakppu' && wakZone >= 0 && (
+                <div>
+                  {WAKPPU_TYPES[wakZone].emoji} {WAKPPU_TYPES[wakZone].name} 왁뿌 위 · 걸으면 빠지직!
+                </div>
+              )}
+              {hud.sprinting
+                ? '🐇 질주 중 · Q로 멈추기'
+                : `${hud.walkOn === 'mars' ? '🔴 화성' : hud.walkOn === 'wakppu' ? '🫧 왁뿌 행성' : '🌙 달'} 위를 걷는 중 · Q 질주 · Space 점프 · 꾹 누르면 우주로`}
+            </div>
+          )}
           {hud.nearEarth && <div className="mt-1 text-sun">대기권이 가까워요</div>}
         </div>
         <div className="glass mt-2 px-4 py-3 text-caption text-foam tabular">
@@ -64,6 +93,8 @@ export function SpaceHud({ compact }: { compact: boolean }) {
             <div className="text-sun">도감을 모두 채웠어요 🌌</div>
           )}
           {!rabbitNear && <div className="mt-1 text-mist">🐰 달토끼까지 {fmt(rabbitKm)} km</div>}
+          {!elonNear && <div className="text-mist">🚀 일론 머스크(화성)까지 {fmt(elonKm)} km</div>}
+          {hud.walkOn !== 'wakppu' && <div className="text-mist">🫧 왁뿌 행성까지 {fmt(wakKm)} km</div>}
         </div>
       </div>
       {rabbitNear && photoPhase === 'idle' && (
@@ -76,11 +107,41 @@ export function SpaceHud({ compact }: { compact: boolean }) {
           </button>
         </div>
       )}
+      {elonNear && !offer && !racing && (
+        <div className="pointer-events-none fixed inset-x-0 bottom-16 z-20 flex justify-center gap-2">
+          <button type="button" onClick={talkToElon} className="glass pointer-events-auto flex h-11 items-center gap-2 !rounded-full px-4 text-body font-bold text-foam hover:bg-ocean/60">
+            <MessageCircleHeart size={18} className="text-[#ff9b7a]" /> 말 걸기{compact ? '' : ' (E)'}
+          </button>
+          <button type="button" onClick={startRace} className="pointer-events-auto flex h-11 items-center gap-2 rounded-full bg-[#E31937] px-4 text-body font-bold text-white hover:brightness-110">
+            <Car size={18} /> 테슬라 레이스{compact ? '' : ' (F)'}
+          </button>
+        </div>
+      )}
+      {offer && !racing && (
+        <div className="fixed inset-x-0 bottom-16 z-30 flex justify-center px-4">
+          <div className="glass w-[min(92vw,420px)] px-5 py-4 text-foam">
+            <div className="text-body font-bold">🚀 일론 머스크</div>
+            <p className="mt-1 text-body">
+              화성 갈끄니까~ 온 김에 테슬라 레이스 한 판 할래? {TESLA_CAP_SCORE.toLocaleString('ko-KR')}점 넘기면 <b className="text-[#ff8a8a]">테슬라 로고 수모</b> 줄게!
+            </p>
+            <p className="mt-1 text-caption text-mist">{hasCap ? `🏆 수모 받음 · 최고 ${fmt(raceBest)}점` : raceBest > 0 ? `최고 ${fmt(raceBest)}점` : '← → 로 바위를 피하고 ⚡배터리를 주워요'}</p>
+            <div className="mt-3 flex gap-2">
+              <button type="button" onClick={startRace} className="h-10 flex-1 rounded-xl bg-[#E31937] text-body font-bold text-white hover:brightness-110">
+                레이스 시작{compact ? '' : ' (F)'}
+              </button>
+              <button type="button" onClick={closeOffer} className="glass h-10 !rounded-xl px-4 text-body font-semibold text-foam hover:bg-ocean/60">
+                다음에
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      <TeslaRace />
       <PhotoOverlay />
       {!compact && (
         <div className="pointer-events-none fixed inset-x-0 bottom-4 z-10 flex justify-center">
           <div className="glass px-4 py-2 text-caption text-mist">
-            WASD 이동 · 드래그 시점 · Space/C 위/아래 · Shift 부스트 · Q 돌진 · 달에 내려 걷기 · 1~4 이모트 · Enter 채팅 · 별자리 조각 수집 (B) · 달에 토끼가 있어요
+            WASD 이동 · 드래그 시점 · Space/C 위/아래 · Shift 부스트 · Q 돌진 · 달에 내려 걷기 · 1~4 이모트 · Enter 채팅 · 별자리 조각 수집 (B) · 달에 토끼, 화성에 일론 머스크, 왁뿌 행성은 밟으면 빠지직
           </div>
         </div>
       )}

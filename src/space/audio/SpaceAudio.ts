@@ -6,6 +6,7 @@
  * 볼륨: 설정의 전체 × (배경 = 음악·환경, 효과음 = 효과음)
  */
 import type { SpaceSfx } from './spaceSfx';
+import { crackPlan, renderCrack } from '../wakppu/crackSynth';
 
 /** C 장조 5음계(도레미솔라), MIDI */
 const PENTA = [60, 62, 64, 67, 69];
@@ -249,7 +250,34 @@ export class SpaceAudio {
     src.stop(at + dur + 0.05);
   }
 
-  play(e: SpaceSfx): void {
+  /**
+   * 왁뿌 껍질 소리: 파형을 샘플 단위로 그린 버퍼(crackSynth)를 겹쳐 튼다. 마른 소리만(저역 출렁임 없음).
+   * 180Hz 아래는 잘라 쿵 울림·물기를 없앤다.
+   */
+  private crack(kind: 'step' | 'big' | 'snap' | 'pop', loud: number): void {
+    const ctx = this.ctx;
+    const at = ctx.currentTime + 0.005;
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 180;
+    hp.connect(this.sfx);
+    for (const l of crackPlan(kind, loud, Math.random)) {
+      const data = renderCrack(l.voice, l.intensity, ctx.sampleRate, Math.random);
+      const buf = ctx.createBuffer(1, data.length, ctx.sampleRate);
+      buf.copyToChannel(data as Float32Array<ArrayBuffer>, 0);
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      // 매번 조금씩 다른 높이(같은 소리 반복 느낌 줄이기)
+      src.playbackRate.value = 0.92 + Math.random() * 0.16;
+      const g = ctx.createGain();
+      g.gain.value = l.vol * 0.42;
+      src.connect(g);
+      g.connect(hp);
+      src.start(at + l.delay);
+    }
+  }
+
+  play(e: SpaceSfx, v = 0.5): void {
     if (this.disposed) return;
     const t = this.ctx.currentTime;
     switch (e) {
@@ -259,7 +287,27 @@ export class SpaceAudio {
         break;
       case 'cruiseOff':
       case 'cruiseMoon':
+      case 'cruiseMars':
+      case 'cruiseWakppu':
         this.noise(0.6, 0.18, 'lowpass', 2400, 200);
+        break;
+      case 'crack':
+        this.crack('step', v);
+        break;
+      case 'crackBig':
+        this.crack('big', v);
+        break;
+      case 'snap':
+        this.crack('snap', v);
+        break;
+      case 'pop':
+        // 커다란 왁뿌볼이 다 깨짐: 빠삭! + 긴 빠자작
+        this.crack('pop', v);
+        break;
+      case 'crash':
+        // 쾅(레이스에서 바위에 부딪힘)
+        this.noise(0.5, 0.5, 'lowpass', 1800, 120);
+        this.tone('square', 180, 55, 0.35, 0.1);
         break;
       case 'sprintOn':
         this.tone('sine', 400, 900, 0.18, 0.16);

@@ -5,7 +5,7 @@
  * - 같이 사진(F): 카운트다운 → 다 같이 "줴줴이야~!" → 찰칵(캔버스 + 말풍선·캡션 합성)
  */
 import { create } from 'zustand';
-import { useSettings } from '@/src/store/settings';
+import { speak } from '../voice';
 import { SPACE, type Vec3 } from '../spaceMath';
 import { engine } from '@/src/game/engine';
 import type { PhotoPoseId } from './photoPoses';
@@ -36,14 +36,19 @@ export interface MoonSpot {
 }
 
 export function moonSpot(m: Vec3, out: MoonSpot): MoonSpot {
+  return bodySpot(m, SPACE.moonR, out);
+}
+
+/** 반지름 radius인 천체(중심 m)의 지구 쪽 면 중심 자리. 화성의 일론 머스크 자리도 같은 식 */
+export function bodySpot(m: Vec3, radius: number, out: MoonSpot): MoonSpot {
   const len = Math.hypot(m.x, m.y, m.z) || 1;
   const up = out.up;
   up.x = -m.x / len;
   up.y = -m.y / len;
   up.z = -m.z / len;
-  out.p.x = m.x + up.x * SPACE.moonR;
-  out.p.y = m.y + up.y * SPACE.moonR;
-  out.p.z = m.z + up.z * SPACE.moonR;
+  out.p.x = m.x + up.x * radius;
+  out.p.y = m.y + up.y * radius;
+  out.p.z = m.z + up.z * radius;
   // right = normalize(worldY × up) (지구 북쪽을 위로 둔 접평면), 극에서는 X 기준
   let rx = up.z;
   let ry = 0;
@@ -115,26 +120,9 @@ export const rabbitRt = {
   noticed: false,
 };
 
-/** 브라우저 음성 합성으로 "줴줴이야~"(무료, 오프라인 가능). 없으면 조용히 넘어간다 */
+/** 브라우저 음성 합성으로 "줴줴이야~"(무료, 오프라인 가능). 여자 목소리를 높은 음으로. 없으면 조용히 넘어간다 */
 export function speakJwe(pitch: number, delayMs = 0, text: string = RABBITS.line): void {
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-  const st = useSettings.getState();
-  const vol = (st.volMaster / 100) * (st.volSfx / 100);
-  if (vol <= 0.01) return;
-  window.setTimeout(() => {
-    try {
-      const u = new SpeechSynthesisUtterance(text);
-      u.lang = 'ko-KR';
-      u.pitch = pitch;
-      u.rate = 1.08;
-      u.volume = Math.min(1, vol);
-      const ko = window.speechSynthesis.getVoices().find((v) => v.lang.startsWith('ko'));
-      if (ko) u.voice = ko;
-      window.speechSynthesis.speak(u);
-    } catch {
-      /* 음성 합성 실패는 무시 */
-    }
-  }, delayMs);
+  speak(text, { kind: 'female', pitch, rate: 1.08, delayMs });
 }
 
 /** 사진 단계 전환 */

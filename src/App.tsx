@@ -43,7 +43,8 @@ import { loadLastPosition, saveLastPosition } from '@/src/game/lastPosition';
 import { usePanelControl } from '@/src/ui/panelControl';
 import { usePassport } from '@/src/store/passport';
 import type { Geo } from '@/src/world/geo';
-import { packLook } from '@/src/game/player/appearance';
+import { lookKey } from '@/src/game/player/appearance';
+import { wakppuRt } from '@/src/space/wakppu/wakppuState';
 import { CharacterPanel } from '@/src/ui/CharacterPanel';
 import { resolveRandomSpawn, spawnToastTitle } from '@/src/game/spawn';
 import type { SpawnOption } from '@/src/store/game';
@@ -155,7 +156,7 @@ function Game() {
   useEffect(() => {
     if (debug || netDebug) {
       // 디버그 전용 콘솔 핸들(자동 검증용)
-      (window as unknown as Record<string, unknown>).__yy = { player, engine, input, useGame, useSettings, useQuality, usePassport, cameraState, underwaterState, audio, weatherState, remotePeers, shared, decorStats, creatureStats, creatureList: () => creatureDebug.list(), creatureTarget, useCatch, startCatch, useDex, bubbleApi, net, spaceFlight, useStarbook,
+        (window as unknown as Record<string, unknown>).__yy = { player, engine, input, useGame, useSettings, useQuality, usePassport, cameraState, underwaterState, audio, weatherState, remotePeers, shared, decorStats, creatureStats, creatureList: () => creatureDebug.list(), creatureTarget, useCatch, startCatch, useDex, bubbleApi, net, spaceFlight, useStarbook, wakppuRt,
         // 디버그: 지금 위치 주변 바다생물 스폰(Phase A)
         creaturesNear: () => spawnsNear(player.geo.lat, player.geo.lon, Date.now(), worldSpawnEnv(engine.world)) };
     }
@@ -194,7 +195,7 @@ function Game() {
             <h1 className="anim-rise text-display font-extrabold tracking-[0.3em] text-foam">유영</h1>
             <p className="mb-4 text-body text-mist">지구의 바다를, 헤엄쳐서.</p>
             <div className="mb-4 flex flex-col items-center">
-              <AvatarPreview seed={packLook(profile.look)} color={profile.color} />
+              <AvatarPreview seed={lookKey(profile.look)} color={profile.color} />
               <button
                 type="button"
                 onClick={() => useGame.getState().togglePanel('character', true)}

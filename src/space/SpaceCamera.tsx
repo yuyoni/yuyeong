@@ -7,7 +7,7 @@ import { damp, smoothstep } from '@/src/lib/math';
 import { input } from '@/src/input/state';
 import { ORDER, registerSystem } from '@/src/game/systems';
 import { useSettings } from '@/src/store/settings';
-import { SPACE, createFrame, dirToView, localFrame, viewDir } from './spaceMath';
+import { GROUNDS, SPACE, createFrame, dirToView, groundRadius, localFrame, viewDir } from './spaceMath';
 import { spaceFlight } from './flightState';
 import { LAYOUT, photoActive, rabbitRt, spotToWorld } from './moonRabbits/rabbitState';
 
@@ -55,8 +55,8 @@ export function SpaceCamera() {
       }
       const ctrl = spaceFlight.ctrl;
       const p = ctrl.pos;
-      const walk = ctrl.onMoon;
-      const m = ctrl.moon;
+      const walk = ctrl.walking;
+      const m = ctrl.groundCenter();
       if (walk) localFrame(p.x - m.x, p.y - m.y, p.z - m.z, camFrame);
       // 걷기 ↔ 유영 전환: 지금 카메라 방향을 새 기준(달 표면 / 월드)의 yaw·pitch로 바꿔 화면이 튀지 않게
       if (walk !== wasWalk) {
@@ -78,13 +78,16 @@ export function SpaceCamera() {
       const len = cam.position.length();
       const min = SPACE.earthR + 1.5;
       if (len < min) cam.position.multiplyScalar(min / len);
-      // 달 지면 아래로도 들어가지 않게
-      const cdx = cam.position.x - m.x;
-      const cdy = cam.position.y - m.y;
-      const cdz = cam.position.z - m.z;
-      const cd = Math.hypot(cdx, cdy, cdz);
-      const cmin = SPACE.moonR + 0.4;
-      if (cd < cmin) cam.position.set(m.x + (cdx / cd) * cmin, m.y + (cdy / cd) * cmin, m.z + (cdz / cd) * cmin);
+      // 달·화성 지면 아래로도 들어가지 않게
+      for (const g of GROUNDS) {
+        const b = ctrl.groundCenter(g);
+        const cdx = cam.position.x - b.x;
+        const cdy = cam.position.y - b.y;
+        const cdz = cam.position.z - b.z;
+        const cd = Math.hypot(cdx, cdy, cdz);
+        const cmin = groundRadius(g) + 0.4;
+        if (cd < cmin) cam.position.set(b.x + (cdx / cd) * cmin, b.y + (cdy / cd) * cmin, b.z + (cdz / cd) * cmin);
+      }
       cam.up.set(upx, upy, upz);
       cam.lookAt(target);
       const reduce = useSettings.getState().reduceMotion;

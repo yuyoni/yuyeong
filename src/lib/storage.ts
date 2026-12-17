@@ -48,5 +48,6 @@ export const STORAGE_KEYS = {
   distance: 'yuyeong.distanceKm',
   starbook: 'yuyeong.starbook',
   dex: 'yuyeong.dex',
+  rewards: 'yuyeong.rewards',
   lastPos: 'yuyeong.lastPos',
 } as const;

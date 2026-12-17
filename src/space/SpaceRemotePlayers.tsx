@@ -22,7 +22,7 @@ import { createSpaceSample } from '@/src/net/spaceInterp';
 import { pickVisible } from '@/src/net/pickVisible';
 import { spaceFlight } from './flightState';
 import { Matrix4, Quaternion, Vector3 } from 'three';
-import { SPACE, createFrame, localFrame } from './spaceMath';
+import { GROUNDS, SPACE, createFrame, groundRadius, localFrame } from './spaceMath';
 import { walkPose } from './walkPose';
 import { engine } from '@/src/game/engine';
 
@@ -113,9 +113,18 @@ function SpaceRemoteAvatar({ id }: { id: string }) {
       const dist = dist3(sample, spaceFlight.ctrl.pos);
       rig.root.visible = dist <= SPACE_VIEW.cullDist;
       const speed = Math.hypot(sample.vx, sample.vy, sample.vz);
-      // 달 표면에 서서 입영(Tread) 상태면 걷는 중: 표면 법선으로 세우고 걷기 포즈
-      const m = spaceFlight.ctrl.moon;
-      const gap = Math.hypot(sample.x - m.x, sample.y - m.y, sample.z - m.z) - SPACE.moonR;
+      // 달·화성 표면에 서서 입영(Tread) 상태면 걷는 중: 표면 법선으로 세우고 걷기 포즈
+      const ctrl = spaceFlight.ctrl;
+      let m = ctrl.moon;
+      let gap = Infinity;
+      for (const g of GROUNDS) {
+        const c = ctrl.groundCenter(g);
+        const d = Math.hypot(sample.x - c.x, sample.y - c.y, sample.z - c.z) - groundRadius(g);
+        if (d < gap) {
+          gap = d;
+          m = c;
+        }
+      }
       const walking = gap < SPACE.walk.stand + 3 && sample.stroke === Stroke.Tread;
       if (walking) {
         stride += speed * dt * 0.75;
