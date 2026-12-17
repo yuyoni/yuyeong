@@ -11,7 +11,6 @@ import { Minimap } from './Minimap';
 import { Compass } from './Compass';
 import { IconButton } from './components/controls';
 import { HelpPopover } from './HelpPopover';
-import { launchToSpace, returnToEarth } from '@/src/space/realm';
 import { usePhoto } from '@/src/space/moonRabbits/rabbitState';
 import type { Realm } from '@/src/space/flightState';
 
@@ -26,7 +25,7 @@ export function shareLink(lat: number, lon: number): string {
   return url.toString();
 }
 
-export function TopRightBar({ compact, realm = 'ocean' }: { compact: boolean; realm?: Realm }) {
+export function TopRightBar({ compact, realm = 'ocean', skyMode = false, onCycleRealm }: { compact: boolean; realm?: Realm; skyMode?: boolean; onCycleRealm: () => void }) {
   const togglePanel = useGame((s) => s.togglePanel);
   const panels = useGame((s) => s.panels);
   const pushToast = useGame((s) => s.pushToast);
@@ -78,15 +77,7 @@ export function TopRightBar({ compact, realm = 'ocean' }: { compact: boolean; re
             <MapPin size={18} />
           </IconButton>
         )}
-        {space ? (
-          <IconButton label="지구로 돌아가기 (R)" onClick={() => !photoBusy && void returnToEarth()}>
-            <Globe size={18} />
-          </IconButton>
-        ) : (
-          <IconButton label="우주로 (R)" onClick={() => void launchToSpace()}>
-            <Rocket size={18} />
-          </IconButton>
-        )}
+        <IconButton label={space ? '바다 유영으로 순환 (R)' : skyMode ? '우주 유영으로 순환 (R)' : '하늘 유영으로 순환 (R)'} onClick={() => !photoBusy && onCycleRealm()}>{space ? <Globe size={18} /> : <Rocket size={18} />}</IconButton>
         <IconButton label="세계 지도 (M)" active={panels.map} onClick={() => togglePanel('map')}>
           <MapIcon size={18} />
         </IconButton>
@@ -102,7 +93,7 @@ export function TopRightBar({ compact, realm = 'ocean' }: { compact: boolean; re
         <IconButton label="설정 (Esc)" active={panels.settings} onClick={() => togglePanel('settings')}>
           <Settings size={18} />
         </IconButton>
-        <HelpPopover touch={compact} />
+        <HelpPopover touch={compact} sky={skyMode} />
       </div>
     </div>
   );

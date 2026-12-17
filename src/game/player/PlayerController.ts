@@ -8,6 +8,7 @@ import { DRIFT, computeDrift, driftApply, driftNoise, yawToward, type DriftInput
 import { type Geo, DEG, geoToLocal, localToGeo } from '@/src/world/geo';
 import { createSample, type WorldSample } from '@/src/world/WorldData';
 import type { ControlFrame } from '@/src/input/state';
+import { skyIsland } from '@/src/game/sky/islandState';
 
 export interface WorldQuery {
   sample(lon: number, lat: number, out: WorldSample): void;
@@ -50,6 +51,8 @@ export class PlayerController {
   readonly sample: WorldSample = createSample();
   cruising = false;
   airborne = false;
+  /** Free flight mode above the ocean surface. */
+  skyMode = false;
   /** 수면 아래 깊이(파도 기준, 양수=수중) */
   depth = 0;
   waveH = 0;
@@ -88,6 +91,7 @@ export class PlayerController {
     this.vel.x = this.vel.y = this.vel.z = 0;
     this.cruising = false;
     this.airborne = false;
+    this.skyMode = false;
     this.lastSY = Number.NaN;
     this.geo.lon = geo.lon;
     this.geo.lat = geo.lat;
@@ -123,9 +127,38 @@ export class PlayerController {
     this.depth = this.waveH - p.y;
     const surfaceY = this.waveH + FLOAT_OFFSET;
     const atSurface = !this.airborne && p.y > surfaceY - 1.2;
+    let islandTop = 0;
+    let insideIsland = false;
+    if (this.skyMode && skyIsland.active) {
+      geoToLocal(skyIsland.active.geo, this.origin(), this.tmp);
+      islandTop = waveHeightAt(this.tmp.x, this.tmp.z) + skyIsland.active.heightAboveSea + 1.35;
+      const ix = p.x - this.tmp.x;
+      const iz = p.z - this.tmp.z;
+      insideIsland = ix * ix + iz * iz < (skyIsland.active.radius - 2) ** 2;
+    }
+    if (this.skyMode && insideIsland && c.groundToggle) {
+      if (skyIsland.grounded && skyIsland.groundLocked) {
+        skyIsland.groundLocked = false;
+        skyIsland.grounded = false;
+        skyIsland.jumping = false;
+        skyIsland.takeoffBoost = 0.9;
+        this.airborne = true;
+      } else {
+        skyIsland.groundLocked = true;
+      }
+    }
+    const onIsland = this.skyMode && skyIsland.grounded;
+    if (onIsland && insideIsland && c.up === 0 && !c.jump) {
+      // Keep a landed swimmer planted when there is no vertical input.
+      p.y = islandTop;
+      v.y = 0;
+      this.airborne = false;
+      skyIsland.jumping = false;
+    }
+    const groundLockApproach = skyIsland.groundLocked && insideIsland && p.y > islandTop && p.y < islandTop + 40;
 
     // ── 물살 타기 토글 ──
-    if (c.cruiseToggle) {
+    if (c.cruiseToggle && !this.skyMode) {
       if (this.cruising) {
         this.cruising = false;
         this.onEvent('cruiseOff');
@@ -167,13 +200,15 @@ export class PlayerController {
       const mag = Math.hypot(fwd, str);
       if (mag > 0.01 || c.up !== 0) hasInput = true;
       // 수중 속도 보너스: 깊이 0~2에서 smoothstep으로 ×1.3까지(수면 경계에서 튀지 않게)
-      const base = (c.fast ? SPEED.fast : SPEED.base) * mul * underwaterSpeedMul(this.depth);
+      const base = this.skyMode
+        ? (onIsland ? (c.fast ? 10 : 5.5) : c.fast ? 21 : 11) * mul
+        : (c.fast ? SPEED.fast : SPEED.base) * mul * underwaterSpeedMul(this.depth);
       const nf = mag > 1 ? fwd / mag : fwd;
       const ns = mag > 1 ? str / mag : str;
       const fSpeed = nf * base;
       const sSpeed = ns * base;
       // 카메라 기준 4방향. 수면에서는 수평 이동만, 수중에서 앞으로 갈 때만 카메라 피치를 반영
-      const use3d = !atSurface && nf > 0;
+      const use3d = !atSurface && nf > 0 && !onIsland;
       const hx = -sy;
       const hz = -cy;
       if (use3d) {
@@ -186,20 +221,36 @@ export class PlayerController {
       }
       tx += cy * sSpeed;
       tz += -sy * sSpeed;
-      ty += c.up * base * 0.8;
+      ty += onIsland ? 0 : c.up * base * 0.8;
+      if (groundLockApproach) ty = -Math.min(8, Math.max(2, (p.y - islandTop) * 0.8));
       // 수면에서 Space는 점프(위 입력은 수면 위로 더 못 올라감)
       if (atSurface && c.up > 0) ty = Math.min(ty, 0);
     }
 
     // ── 관성 ──
-    const k = hasInput ? ACCEL.k : ACCEL.stopK;
+    const k = this.skyMode ? (hasInput ? 2.1 : 8) : hasInput ? ACCEL.k : ACCEL.stopK;
     // 공중에서는 수평 관성을 유지한다(포물선)
-    if (!this.airborne) {
+    if (!this.airborne || this.skyMode) {
       v.x = damp(v.x, tx, k, dt);
       v.z = damp(v.z, tz, k, dt);
     }
-    if (this.airborne) {
+    if (this.airborne && !this.skyMode) {
       v.y -= GRAVITY * dt;
+    } else if (this.skyMode) {
+      if (skyIsland.takeoffBoost > 0) {
+        v.y = 10;
+        skyIsland.takeoffBoost = Math.max(0, skyIsland.takeoffBoost - dt);
+      } else if (onIsland && skyIsland.groundLocked) {
+        v.y = 0;
+      } else if (onIsland && c.jump) {
+        v.y = 8;
+        skyIsland.grounded = false;
+        skyIsland.jumping = true;
+      } else if (skyIsland.jumping) {
+        v.y -= GRAVITY * 1.25 * dt;
+      } else {
+        v.y = damp(v.y, ty, k, dt);
+      }
     } else {
       let tyFinal = ty;
       // 부력: 수직 입력이 없고 얕으면 천천히 떠오른다
@@ -208,7 +259,7 @@ export class PlayerController {
     }
 
     // ── 점프 ──
-    if (c.jump && atSurface && !this.cruising && !this.airborne) {
+    if (c.jump && atSurface && !this.cruising && !this.airborne && !this.skyMode) {
       this.airborne = true;
       v.y = JUMP_V;
       this.onEvent('jump');
@@ -216,9 +267,11 @@ export class PlayerController {
 
     // ── 바람 표류: 속도(v)와 별개의 변위라 영법 판정·진행 방향에 섞이지 않는다 ──
     this.time += dt;
-    const apply = this.airborne ? 0 : driftApply(this.driftEnabled, hasInput, this.cruising);
+    const apply = this.airborne || this.skyMode ? 0 : driftApply(this.driftEnabled, hasInput, this.cruising);
     const d = this.drift;
-    if (apply > 0) {
+    if (this.skyMode) {
+      d.x = d.z = d.speed = 0;
+    } else if (apply > 0) {
       const di = this.driftIn;
       driftNoise(this.geo.lon, this.geo.lat, this.time, this.noise);
       di.noiseDir = this.noise.dir;
@@ -240,6 +293,32 @@ export class PlayerController {
     p.y += v.y * dt;
     p.z += (v.z + d.z) * dt;
 
+    if (this.skyMode && skyIsland.active) {
+      const island = skyIsland.active;
+      geoToLocal(island.geo, this.origin(), this.tmp);
+      const islandTop = waveHeightAt(this.tmp.x, this.tmp.z) + island.heightAboveSea + 1.35;
+      const dx = p.x - this.tmp.x;
+      const dz = p.z - this.tmp.z;
+      const inside = dx * dx + dz * dz < (island.radius - 2) ** 2;
+      const groundLockReach = skyIsland.groundLocked && inside && Math.abs(p.y - islandTop) < 4;
+      if (groundLockReach || (inside && p.y <= islandTop && p.y >= islandTop - 3.5 && v.y <= 0)) {
+        p.y = islandTop;
+        v.y = 0;
+        skyIsland.grounded = true;
+        skyIsland.jumping = false;
+        this.airborne = false;
+      } else {
+        skyIsland.grounded = false;
+        this.airborne = true;
+      }
+    } else {
+      skyIsland.grounded = false;
+      skyIsland.groundLocked = false;
+      skyIsland.jumping = false;
+      skyIsland.takeoffBoost = 0;
+      if (this.skyMode) this.airborne = true;
+    }
+
     // ── 극지 ──
     localToGeo(p.x, p.z, this.origin(), this.geo);
     if (Math.abs(this.geo.lat) > LAT_LIMIT) {
@@ -253,7 +332,7 @@ export class PlayerController {
 
     // ── 육지 충돌: SDF 기울기 방향으로 밀어내고 미끄러지기 ──
     world.sample(this.geo.lon, this.geo.lat, this.sample);
-    if (this.sample.coastUnits < PLAYER.radius) {
+    if (!this.skyMode && this.sample.coastUnits < PLAYER.radius) {
       world.coastGradient(this.geo.lon, this.geo.lat, this.grad);
       const g = this.grad;
       if (g.x !== 0 || g.z !== 0) {
@@ -297,7 +376,18 @@ export class PlayerController {
     // ── 수면/해저 클램프 ──
     this.waveH = waveHeightAt(p.x, p.z);
     const sY = this.waveH + FLOAT_OFFSET;
-    if (this.airborne) {
+    if (this.skyMode) {
+      const minAltitude = this.waveH + 8;
+      const maxAltitude = this.waveH + 180;
+      if (p.y < minAltitude) {
+        p.y = minAltitude;
+        v.y = Math.max(0, v.y);
+      } else if (p.y > maxAltitude) {
+        p.y = maxAltitude;
+        v.y = Math.min(0, v.y);
+      }
+    }
+    if (this.airborne && !this.skyMode) {
       if (p.y > this.waveH + PLAYER.jumpAboveSurface) {
         p.y = this.waveH + PLAYER.jumpAboveSurface;
         v.y = Math.min(v.y, 0);
@@ -307,7 +397,7 @@ export class PlayerController {
         v.y *= 0.3;
         this.onEvent('splash');
       }
-    } else {
+    } else if (!this.skyMode) {
       if (p.y > this.waveH + PLAYER.maxAboveSurface) p.y = this.waveH + PLAYER.maxAboveSurface;
       // 수면 근처에서 아래로 가려는 의도가 없으면 파도에 맞춰 출렁인다
       const diving = v.y < -0.3;
@@ -320,7 +410,7 @@ export class PlayerController {
       }
     }
     const floor = this.sample.seabedY + PLAYER.seabedClearance;
-    if (p.y < floor) {
+    if (!this.skyMode && p.y < floor) {
       p.y = floor;
       if (v.y < 0) v.y = 0;
     }
@@ -340,7 +430,8 @@ export class PlayerController {
     if (hs > 0.3) this.heading = Math.atan2(-v.x, -v.z);
     // 입력 없이 표류 중이면 몸이 약 4초에 걸쳐 바람 불어가는 쪽으로 돌아간다(둥둥 떠 있는 느낌)
     else if (!hasInput && d.speed > 0.05) this.heading = dampAngle(this.heading, yawToward(Math.atan2(-d.z, d.x)), DRIFT.yawLambda, dt);
-    if (this.cruising) this.stroke = Stroke.Cruise;
+    if (this.skyMode && skyIsland.grounded) this.stroke = Stroke.Tread;
+    else if (this.skyMode || this.cruising) this.stroke = Stroke.Cruise;
     else if (under) this.stroke = this.speed > 0.5 ? Stroke.Dive : Stroke.Float;
     else this.stroke = this.speed > 0.5 ? Stroke.Freestyle : Stroke.Tread;
   }

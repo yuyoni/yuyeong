@@ -24,34 +24,64 @@ import { Creatures } from './creatures/Creatures';
 import { RemotePlayers } from './peers/RemotePlayers';
 import { SpaceFriendMarkers } from './peers/SpaceFriendMarkers';
 import { NetSync } from '@/src/net/NetSync';
+import { useFrame, useThree } from '@react-three/fiber';
+import { useRef } from 'react';
+import { Color, FogExp2, type Group, type Scene } from 'three';
+import { player } from './player/playerState';
+import { SkyEnvironment } from './sky/SkyEnvironment';
+import { SkyIsland } from './sky/SkyIsland';
 import { useRealm } from '@/src/space/flightState';
 import { SpaceScene } from '@/src/space/SpaceScene';
 
-/** 바다 장면 */
+const SEA_BACKGROUND = new Color('#8FC4DA');
+const SKY_BACKGROUND = new Color('#9dd5f5');
+const SEA_FOG = new FogExp2('#8FC4DA', 0.00018);
+
+function applyWorldMode(sea: Group | null, sky: Group | null, scene: Scene, inSky: boolean) {
+  if (sea) sea.visible = !inSky;
+  if (sky) sky.visible = inSky;
+  scene.background = inSky ? SKY_BACKGROUND : SEA_BACKGROUND;
+  scene.fog = inSky ? null : SEA_FOG;
+}
+
+function WorldMode({ sea, sky }: { sea: React.RefObject<Group | null>; sky: React.RefObject<Group | null> }) {
+  const scene = useThree((state) => state.scene);
+  useFrame(() => applyWorldMode(sea.current, sky.current, scene, player.skyMode));
+  return null;
+}
+
 function OceanScene() {
+  const sea = useRef<Group>(null);
+  const sky = useRef<Group>(null);
   return (
     <>
       <color attach="background" args={['#8FC4DA']} />
       <fogExp2 attach="fog" args={['#8FC4DA', 0.00018]} />
-      <SkyDome />
-      <RabbitMoon />
-      <Seabed />
-      <SeabedDecor />
-      <Creatures />
-      <FarTerrain />
-      <OceanSurface />
-      <OceanHorizon />
-      <Player />
+      <WorldMode sea={sea} sky={sky} />
+      <group ref={sea}>
+        <SkyDome />
+        <RabbitMoon />
+        <Seabed />
+        <SeabedDecor />
+        <Creatures />
+        <FarTerrain />
+        <OceanSurface />
+        <OceanHorizon />
+        <UnderwaterFog />
+        <GodRays />
+        <Particles />
+        <Bubbles />
+        <Splash />
+        <SpeedLines />
+        <WeatherSystem />
+      </group>
+      <group ref={sky}>
+        <SkyEnvironment />
+        <SkyIsland />
+      </group>
       <RemotePlayers />
       <SpaceFriendMarkers />
       <CameraRig />
-      <UnderwaterFog />
-      <GodRays />
-      <Particles />
-      <Bubbles />
-      <Splash />
-      <SpeedLines />
-      <WeatherSystem />
       <AudioSystem />
       <RegionSystem />
       <QualityController />
@@ -67,6 +97,7 @@ export function World() {
     <>
       {/* 네트워크는 바다/우주 전환에도 끊기지 않게 장면 밖에 둔다 */}
       <NetSync />
+      <Player />
       {realm === 'space' ? <SpaceScene /> : <OceanScene />}
     </>
   );
