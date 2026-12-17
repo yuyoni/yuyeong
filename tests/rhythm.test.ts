@@ -5,7 +5,7 @@ import { sanitizeRhythm, updateChampion, validScore, type Champion } from '@/src
 import { SPACE, marsCenter, moonCenter, rhythmCenter, wakppuCenter, type Vec3 } from '@/src/space/spaceMath';
 import { CONSTELLATIONS, fragmentPosition } from '@/src/space/constellations';
 import { parseMsg } from '@/src/net/protocol';
-import { spaceTargets, radarPoint, radarRadius, topDown, type ViewBasis } from '@/src/space/map/spaceTargets';
+import { headingOnMap, mapExtent, spaceTargets, topDown } from '@/src/space/map/spaceTargets';
 import { SpaceController } from '@/src/space/SpaceController';
 
 const v = (): Vec3 => ({ x: 0, y: 0, z: 0 });
@@ -147,26 +147,16 @@ describe('우주 지도', () => {
     expect(t.find((x) => x.id === `star:${CONSTELLATIONS[0].id}`)?.found).toBe(true);
     expect(t.find((x) => x.id === 'rhythm')?.pos).toEqual(ctrl.rhythm);
   });
-  const b: ViewBasis = { fwd: { x: 0, y: 0, z: -1 }, right: { x: 1, y: 0, z: 0 }, up: { x: 0, y: 1, z: 0 } };
-  it('레이더: 보는 방향이 화면 위, 오른쪽이 오른쪽, 위아래 각도', () => {
-    const front = radarPoint({ x: 0, y: 0, z: -100 }, b, 60, 6000);
-    expect(front.x).toBeCloseTo(0, 6);
-    expect(front.y).toBeLessThan(0);
-    const right = radarPoint({ x: 100, y: 0, z: 0 }, b, 60, 6000);
-    expect(right.x).toBeGreaterThan(0);
-    expect(Math.abs(right.y)).toBeLessThan(1e-6);
-    expect(radarPoint({ x: 0, y: 100, z: -1 }, b, 60, 6000).elev).toBeGreaterThan(1.4);
+  it('지도는 고정: 화살표 각도 = 시선을 XZ에 내린 방향(오른쪽 0, 아래 +90°), 바로 위·아래는 null', () => {
+    expect(headingOnMap({ x: 1, y: 0, z: 0 })).toBeCloseTo(0, 6);
+    expect(headingOnMap({ x: 0, y: 0, z: 1 })).toBeCloseTo(Math.PI / 2, 6);
+    expect(headingOnMap({ x: -1, y: 0.9, z: 0 })).toBeCloseTo(Math.PI, 6);
+    expect(headingOnMap({ x: 0, y: -1, z: 0 })).toBeNull();
   });
-  it('레이더: 로그 눈금(가까울수록 칸이 넓고 가장자리 1에서 멈춤), 고개를 돌려도 거리는 같다', () => {
-    expect(radarRadius(0, 60, 6000)).toBe(0);
-    expect(radarRadius(6000, 60, 6000)).toBeCloseTo(1, 6);
-    expect(radarRadius(99999, 60, 6000)).toBe(1);
-    expect(radarRadius(600, 60, 6000)).toBeGreaterThan(0.4);
-    const turned: ViewBasis = { fwd: { x: 1, y: 0, z: 0 }, right: { x: 0, y: 0, z: 1 }, up: { x: 0, y: 1, z: 0 } };
-    const a = radarPoint({ x: 300, y: 0, z: 0 }, turned, 60, 6000);
-    const c = radarPoint({ x: 0, y: 0, z: -300 }, b, 60, 6000);
-    expect(Math.hypot(a.x, a.y)).toBeCloseTo(Math.hypot(c.x, c.y), 6);
-    expect(a.y).toBeLessThan(0);
+  it('미니맵 범위: 가장 먼 행성(가장자리 포함)이 들어간다', () => {
+    const t = spaceTargets(ctrl, new Set());
+    const ext = mapExtent(t);
+    for (const p of t.filter((x) => x.kind === 'planet')) expect(Math.hypot(p.pos.x, p.pos.z) + p.radius).toBeLessThan(ext);
   });
   it('큰 지도: 위에서 내려다본 XZ', () => {
     expect(topDown({ x: 100, y: 999, z: -50 }, 10, 20, 0.1)).toEqual({ x: 20, y: 15 });

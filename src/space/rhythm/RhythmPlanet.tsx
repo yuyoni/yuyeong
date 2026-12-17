@@ -1,6 +1,7 @@
 'use client';
 /**
  * 리듬 행성: 보랏빛 네온 행성(박자에 맞춰 무대에서 퍼지는 빛 고리), 지구 쪽 면 가운데 무대·스피커·리듬 머신,
+ * 1등이 있으면 행성 전체가 1등 사진으로 덮인다(지구 쪽 반구에 한 장 크게, 나머지는 바둑판으로 여러 장).
  * 그 뒤에 아주 큰 전광판(1등 이름·점수 + 금메달 사진). 사진은 portrait.ts 장면을 렌더 타깃으로 찍어 띄운다
  * (외형 키·색·포즈만 있으면 누구 화면에서나 같은 사진).
  */
@@ -22,6 +23,8 @@ import {
   Vector3,
   WebGLRenderTarget,
   type WebGLRenderer,
+  type Texture,
+  LinearMipmapLinearFilter,
 } from 'three';
 import { useFrame } from '@react-three/fiber';
 import { engine } from '@/src/game/engine';
@@ -58,6 +61,8 @@ uniform float uTime;
 uniform float uBeat;
 uniform float uRadius;
 uniform vec3 uCenter;
+uniform sampler2D uPhoto;
+uniform float uHasPhoto;
 varying vec3 vN;
 varying vec3 vW;
 ${noise3Glsl}
@@ -66,6 +71,29 @@ void main() {
   vec3 v = normalize(uCamPos - vW);
   float m = fbm3d(n * 3.0);
   vec3 base = mix(vec3(0.05, 0.02, 0.12), vec3(0.16, 0.05, 0.28), m);
+  // ── 1등 사진으로 덮기 ──
+  // 지구에서 바라본 화면 축: 오른쪽 = Y × 면 방향, 위 = 면 방향 × 오른쪽(사진이 똑바로 선다)
+  vec3 fc = normalize(uFace);
+  vec3 sr = normalize(vec3(fc.z, 0.0, -fc.x));
+  vec3 su = cross(fc, sr);
+  float cosA = dot(n, fc);
+  if (uHasPhoto > 0.5) {
+    vec3 photo;
+    // 지구 쪽(약 70° 안): 한 장을 크게(정사영, 사각형이 원 안에 꽉 차게)
+    vec2 q = vec2(dot(n, sr), dot(n, su)) / (0.94 * 0.70710678);
+    vec2 uvBig = q * 0.5 + 0.5;
+    float big = step(0.34, cosA) * step(0.0, uvBig.x) * step(uvBig.x, 1.0) * step(0.0, uvBig.y) * step(uvBig.y, 1.0);
+    // 나머지: 위경도 칸마다 한 장씩(바둑판)
+    float angB = acos(clamp(cosA, -1.0, 1.0));
+    float azB = atan(dot(n, su), dot(n, sr));
+    vec2 cellUv = fract(vec2(azB * 12.0 / 6.2832, -angB * 9.0 / 3.1416));
+    photo = big > 0.5 ? texture2D(uPhoto, uvBig).rgb : texture2D(uPhoto, cellUv).rgb;
+    // 사진 테두리(바둑판 칸 사이 어두운 선)
+    vec2 e = min(cellUv, 1.0 - cellUv);
+    float frameLine = big > 0.5 ? 0.0 : 1.0 - smoothstep(0.0, 0.04, min(e.x, e.y));
+    photo *= 1.0 - frameLine * 0.8;
+    base = photo * 0.8;
+  }
   // 위경도 네온 격자(무대 쪽이 기준)
   vec3 f = normalize(uFace);
   vec3 t1 = normalize(cross(f, abs(f.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
@@ -86,7 +114,10 @@ void main() {
   }
   vec3 neon = mix(vec3(0.6, 0.25, 1.0), vec3(0.2, 0.9, 1.0), 0.5 + 0.5 * sin(az * 3.0 + uTime * 0.4));
   float ndl = max(dot(n, uSunDir), 0.0);
-  vec3 col = base * (0.35 + ndl * 0.9) + neon * grid * (0.35 + 0.65 * exp(-d / 120.0)) + neon * ring * 0.9;
+  // 사진은 그늘에서도 보이게(전광판처럼 스스로 빛난다), 네온 격자는 사진 위에선 옅게
+  float lit = uHasPhoto > 0.5 ? 0.75 + ndl * 0.35 : 0.35 + ndl * 0.9;
+  float gk = uHasPhoto > 0.5 ? 0.25 : 1.0;
+  vec3 col = base * lit + neon * grid * gk * (0.35 + 0.65 * exp(-d / 120.0)) + neon * ring * (uHasPhoto > 0.5 ? 0.45 : 0.9);
   // 무대 둘레 은은한 빛
   col += vec3(0.5, 0.2, 0.8) * exp(-d / 25.0) * 0.12;
   // 가장자리 빛: 멀리서만(표면 가까이선 시선이 늘 비스듬해서 하얗게 뜬다)
@@ -201,6 +232,7 @@ const neonMat = (c: string) => new MeshBasicMaterial({ color: c, toneMapped: fal
 
 interface BoardParts {
   photo: Mesh;
+  planetMat: ShaderMaterial;
   rt: WebGLRenderTarget;
   txtC: HTMLCanvasElement;
   txtTex: CanvasTexture;
@@ -235,6 +267,7 @@ function renderPortrait(gl: WebGLRenderer, b: BoardParts, P: PortraitRt, shown: 
     P.ps = shown ? createPortraitScene(shown.ap, shown.color) : null;
     P.frames = 3;
     b.photo.visible = !!shown;
+    b.planetMat.uniforms.uHasPhoto.value = shown ? 1 : 0;
   }
   if (P.frames <= 0 || !P.ps) return;
   P.frames--;
@@ -271,6 +304,8 @@ export function RhythmPlanet() {
         uBeat: { value: 0 },
         uRadius: { value: SPACE.rhythmR },
         uCenter: { value: new Vector3() },
+        uPhoto: { value: null as Texture | null },
+        uHasPhoto: { value: 0 },
       },
       vertexShader: vert,
       fragmentShader: planetFrag,
@@ -341,7 +376,9 @@ export function RhythmPlanet() {
     const glow = new Mesh(new PlaneGeometry(BOARD.w + 1.2, BOARD.h + 1.2), neonMat('#ff5fa2'));
     glow.position.set(0, BOARD.pillar + BOARD.h / 2, -0.08);
     board.add(glow);
-    const rt = new WebGLRenderTarget(512, 512);
+    // 행성 전체를 덮어 멀리서도 보이므로 밉맵(멀리서 자글거림 방지)
+    const rt = new WebGLRenderTarget(512, 512, { generateMipmaps: true, minFilter: LinearMipmapLinearFilter });
+    planetMat.uniforms.uPhoto.value = rt.texture;
     const photo = new Mesh(new PlaneGeometry(BOARD.h - 1, BOARD.h - 1), new MeshBasicMaterial({ map: rt.texture, toneMapped: false }));
     photo.position.set(-BOARD.w / 2 + BOARD.h / 2 + 0.2, BOARD.pillar + BOARD.h / 2, 0);
     board.add(photo);

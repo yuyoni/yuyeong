@@ -12,7 +12,7 @@ import { net } from '@/src/net/NetClient';
 import { IconButton } from '@/src/ui/components/controls';
 import { spaceFlight, useRealm } from '../flightState';
 import { dirToView, unitsToKm, type Vec3 } from '../spaceMath';
-import { spaceTargets, surfaceDist, topDown, useSpaceNav, type SpaceTarget } from './spaceTargets';
+import { headingOnMap, mapExtent, spaceTargets, surfaceDist, topDown, useSpaceNav, viewBasis, type SpaceTarget } from './spaceTargets';
 
 const fmt = (n: number) => Math.round(n).toLocaleString('ko-KR');
 
@@ -59,7 +59,7 @@ function MapPanel() {
     const fit = () => {
       c.width = Math.round(c.clientWidth * dpr);
       c.height = Math.round(c.clientHeight * dpr);
-      if (view.current.scale === 0) view.current.scale = Math.min(c.width, c.height) / (2 * 4600);
+      if (view.current.scale === 0) view.current.scale = Math.min(c.width, c.height) / (2 * mapExtent(targets));
     };
     fit();
     const ro = new ResizeObserver(fit);
@@ -162,10 +162,23 @@ function MapPanel() {
       g.beginPath();
       g.arc(mp.x, mp.y, pulse * dpr, 0, Math.PI * 2);
       g.stroke();
+      // 보는 방향 화살표(미니맵과 같다)
+      const head = headingOnMap(viewBasis.fwd);
+      g.save();
+      g.translate(mp.x, mp.y);
       g.fillStyle = '#5FD4D6';
       g.beginPath();
-      g.arc(mp.x, mp.y, 3.5 * dpr, 0, Math.PI * 2);
+      if (head === null) g.arc(0, 0, 3.5 * dpr, 0, Math.PI * 2);
+      else {
+        g.rotate(head);
+        g.moveTo(11 * dpr, 0);
+        g.lineTo(-6 * dpr, -6 * dpr);
+        g.lineTo(-2 * dpr, 0);
+        g.lineTo(-6 * dpr, 6 * dpr);
+        g.closePath();
+      }
       g.fill();
+      g.restore();
     };
     raf = requestAnimationFrame(draw);
     return () => {
