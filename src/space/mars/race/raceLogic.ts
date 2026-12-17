@@ -1,7 +1,8 @@
 /**
  * 테슬라 레이스(순수 로직, 렌더 의존 없음, 단위 테스트 대상).
- * 화성 사막 3차선 도로를 달리며 바위를 피하고 배터리를 줍는다. 점점 빨라진다.
- *  - 점수: 달린 거리 × RACE.pointsPerM + 배터리 하나당 RACE.battery
+ * 화성 사막 3차선 도로를 달리며 바위를 피하고 배터리를 줍는다.
+ * 갈수록 빨라진다: 가속도 자체가 시간에 따라 커지고(최고 150m/s = 540km/h), 빠를수록 바위 두 개 줄이 많아지고 줄 간격이 짧아진다.
+ *  - 점수: 1m마다 RACE.pointsPerM × (지금 속도 / 시작 속도) + 배터리 하나당 RACE.battery. 빠를수록 점수가 빨리 오른다
  *  - 바위에 부딪히면 목숨 −1, 속도가 줄고 잠깐 무적. 목숨이 0이면 끝
  *  - 좌표: x = 도로 가로(−1 왼쪽 끝 ~ 1 오른쪽 끝), z = 차 앞쪽 거리(m)
  */
@@ -13,10 +14,11 @@ export const RACE = {
   maxX: 0.86,
   /** 핸들(입력 1일 때 x 속도, /s) */
   steer: 2.4,
-  /** 속도(m/s): 시작 → 최고, 초당 가속 */
+  /** 속도(m/s): 시작 → 최고. 초당 가속 = accel + accelGrow × 경과(초) */
   startSpeed: 32,
-  maxSpeed: 82,
+  maxSpeed: 150,
   accel: 1.3,
+  accelGrow: 0.012,
   /** 부딪히면 속도 배율, 무적 시간(초) */
   crashSlow: 0.6,
   invulnSec: 1.6,
@@ -25,9 +27,10 @@ export const RACE = {
   battery: 50,
   /** 물체가 생기는 거리(m, 앞쪽) */
   spawnZ: 160,
-  /** 줄 간격: 최소 거리(m)와 최소 시간(초). 빨라져도 두 차선을 옮길 시간(약 0.55초)은 남긴다 */
-  rowGapM: 34,
+  /** 줄 간격: 최소 거리(m)와 최소 시간(초, 느릴 때 → 가장 빠를 때). 가장 빠를 때도 두 차선을 옮길 시간(약 0.52초)은 남긴다 */
+  rowGapM: 26,
   rowGapSec: 0.72,
+  rowGapSecHard: 0.54,
   /** 충돌 판정: 앞뒤 거리(m), 가로 거리(x) */
   hitZ: 2.2,
   hitX: 0.27,
@@ -58,6 +61,8 @@ export interface RaceState {
   dist: number;
   /** 배터리로 얻은 점수 */
   bonus: number;
+  /** 달려서 얻은 점수(속도 배율 포함) */
+  points: number;
   lives: number;
   /** 남은 무적 시간(초) */
   invuln: number;
@@ -65,8 +70,8 @@ export interface RaceState {
   /** 다음 줄이 생기는 거리(dist 기준) */
   nextRow: number;
   over: boolean;
-  /** 목표 점수 달성 이벤트를 이미 냈는지 */
-  goalHit: boolean;
+  /** 'goal' 이벤트를 마지막으로 낸 목표 점수(0 = 아직 없음). 목표를 더 높이면 그 목표에서 다시 한 번 낸다 */
+  goalAt: number;
   /** 이번 step에서 생긴 일 */
   events: RaceEvent[];
   seed: number;
@@ -89,13 +94,14 @@ export function createRace(seed = 1): RaceState {
     speed: RACE.startSpeed,
     dist: 0,
     bonus: 0,
+    points: 0,
     lives: RACE.lives,
     invuln: 0,
     objs: [],
     // 처음 몇 초는 비어 있는 도로(적응 시간)
     nextRow: 60,
     over: false,
-    goalHit: false,
+    goalAt: 0,
     events: [],
     seed: seed >>> 0,
     nextId: 1,
@@ -103,7 +109,10 @@ export function createRace(seed = 1): RaceState {
 }
 
 /** 현재 점수 */
-export const raceScore = (s: RaceState): number => Math.floor(s.dist * RACE.pointsPerM + s.bonus);
+export const raceScore = (s: RaceState): number => Math.floor(s.points + s.bonus);
+
+/** 어려움 0(시작)..1(최고 속도) */
+export const raceHard = (speed: number): number => Math.max(0, Math.min(1, (speed - RACE.startSpeed) / (RACE.maxSpeed - RACE.startSpeed)));
 
 /**
  * 한 줄 만들기: 바위 1~2개(세 차선을 다 막지 않는다), 남은 차선에 가끔 배터리.
@@ -116,8 +125,8 @@ function spawnRow(s: RaceState, z: number): void {
     const j = Math.floor(rand(s) * (i + 1));
     [lanes[i], lanes[j]] = [lanes[j], lanes[i]];
   }
-  const hard = Math.min(1, (s.speed - RACE.startSpeed) / (RACE.maxSpeed - RACE.startSpeed));
-  const rocks = rand(s) < 0.25 + hard * 0.5 ? 2 : 1;
+  const hard = raceHard(s.speed);
+  const rocks = rand(s) < 0.25 + hard * 0.6 ? 2 : 1;
   for (let i = 0; i < rocks; i++) {
     // 차선 중심에서 살짝 흩뜨린다
     const x = RACE.lanes[lanes[i]] + (rand(s) - 0.5) * 0.12;
@@ -129,7 +138,7 @@ function spawnRow(s: RaceState, z: number): void {
 }
 
 /**
- * 1프레임. steer: −1(왼쪽) ~ 1(오른쪽), goal: 이 점수를 처음 넘으면 'goal' 이벤트
+ * 1프레임. steer: −1(왼쪽) ~ 1(오른쪽), goal: 이 점수를 처음 넘으면 'goal' 이벤트(목표마다 한 번, 예: 1000 → 8000)
  */
 export function stepRace(s: RaceState, dt: number, steer: number, goal: number): RaceState {
   s.events.length = 0;
@@ -137,13 +146,14 @@ export function stepRace(s: RaceState, dt: number, steer: number, goal: number):
   const d = Math.min(0.05, Math.max(0, dt));
   s.t += d;
   // 가속(최고 속도까지)
-  s.speed = Math.min(RACE.maxSpeed, s.speed + RACE.accel * d);
+  s.speed = Math.min(RACE.maxSpeed, s.speed + (RACE.accel + RACE.accelGrow * s.t) * d);
   // 핸들
   const st = Math.max(-1, Math.min(1, steer));
   s.x = Math.max(-RACE.maxX, Math.min(RACE.maxX, s.x + st * RACE.steer * d));
   // 전진: 물체가 다가온다
   const move = s.speed * d;
   s.dist += move;
+  s.points += move * RACE.pointsPerM * (s.speed / RACE.startSpeed);
   if (s.invuln > 0) s.invuln = Math.max(0, s.invuln - d);
   for (const o of s.objs) {
     const prevZ = o.z;
@@ -173,10 +183,12 @@ export function stepRace(s: RaceState, dt: number, steer: number, goal: number):
   // 새 줄
   while (s.dist + RACE.spawnZ >= s.nextRow) {
     spawnRow(s, s.nextRow - s.dist);
-    s.nextRow += Math.max(RACE.rowGapM, s.speed * RACE.rowGapSec) + rand(s) * 14;
+    const hard = raceHard(s.speed);
+    const gapSec = RACE.rowGapSec + (RACE.rowGapSecHard - RACE.rowGapSec) * hard;
+    s.nextRow += Math.max(RACE.rowGapM, s.speed * gapSec) + rand(s) * (4 + 10 * (1 - hard));
   }
-  if (!s.goalHit && raceScore(s) >= goal) {
-    s.goalHit = true;
+  if (s.goalAt < goal && raceScore(s) >= goal) {
+    s.goalAt = goal;
     s.events.push('goal');
   }
   return s;

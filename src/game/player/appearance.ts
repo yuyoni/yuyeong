@@ -26,8 +26,16 @@ export const HAIR_STYLE_LABEL: Record<HairStyle, string> = {
 export const HAIR_COLORS = ['#1B1714', '#3B2418', '#7A5232', '#E2C07A', '#8E3B22', '#A8A8A8', 'dyed'] as const;
 export const DYED = ['#7FE0C4', '#FF9CC8'] as const;
 
-export const SUITS = ['onepiece', 'trunks', 'rashguard'] as const;
+/**
+ * 수영복 종류. 'tesla_bikini'(3)는 화성 테슬라 레이스 8000점 보상이라 무작위 외형에는 나오지 않는다(RANDOM_SUITS).
+ * 패킹 2비트(0~3)에 딱 맞는다. 이 값을 모르는 예전 클라이언트는 범위 밖이라 기본값(원피스)으로 본다.
+ */
+export const SUITS = ['onepiece', 'trunks', 'rashguard', 'tesla_bikini'] as const;
 export type SuitType = (typeof SUITS)[number];
+/** 무작위(시드) 외형에서 고르는 수영복 수. 보상 수영복은 빼고, 예전 시드의 모습도 그대로 유지한다 */
+export const RANDOM_SUITS = 3;
+/** 테슬라 비키니 SUITS 인덱스 */
+export const TESLA_BIKINI = 3;
 
 /** 보조색(수영복 무늬/라인) */
 export const ACCENT_COLORS = ['#F4F4F4', '#1E2A38', '#FFD27A', '#FF7A6B', '#5FD4D6', '#B88CFF', '#5BD68A', '#FF8CC6'] as const;
@@ -91,7 +99,7 @@ export function appearanceFromSeed(seed: number): Appearance {
   const hc = pick(rnd, HAIR_COLORS);
   const dyed = pick(rnd, DYED);
   const hairColor = hc === 'dyed' ? dyed : hc;
-  const suit = pick(rnd, SUITS);
+  const suit = pick(rnd, SUITS.slice(0, RANDOM_SUITS));
   const suitAccent = pick(rnd, ACCENT_COLORS);
   const goggles = rnd() < 0.4;
   const swimCap = rnd() < 0.25;
@@ -283,7 +291,7 @@ export function lookFromSeed(seed: number): Look {
   const hc = idx(HAIR_COLORS.length);
   const dyed = idx(DYED.length);
   const hairColor = HAIR_COLORS[hc] === 'dyed' ? 6 + dyed : hc;
-  const suit = idx(SUITS.length);
+  const suit = idx(RANDOM_SUITS);
   const accent = idx(ACCENT_COLORS.length);
   const goggles = rnd() < 0.4;
   const cap = rnd() < 0.25;

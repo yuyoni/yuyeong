@@ -2,12 +2,12 @@
 /**
  * 테슬라 레이스 화면(DOM 오버레이 + 2D 캔버스 의사 3D). 화성 사막 3차선 도로를 사이버트럭으로 달린다.
  * ←/→ 또는 A/D(모바일: 화면 아래 ◀ ▶)로 차선을 바꿔 바위를 피하고 ⚡배터리를 줍는다.
- * 1000점을 넘는 순간 테슬라 수모(actions.recordRaceScore). Esc로 나가기.
+ * 1000점을 넘는 순간 테슬라 수모, 8000점을 넘는 순간 테슬라 비키니(actions.recordRaceScore). Esc로 나가기.
  * 레이스 중 키 입력은 캡처 단계에서 가로채서 우주 조작·단축키로 새지 않게 한다.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
-import { TESLA_CAP_SCORE, useRewards } from '@/src/store/rewards';
+import { TESLA_BIKINI_SCORE, TESLA_CAP_SCORE, useRewards } from '@/src/store/rewards';
 import { useSettings } from '@/src/store/settings';
 import { spaceSfx } from '../../audio/spaceSfx';
 import { elonSpeak, endRace, recordRaceScore } from '../actions';
@@ -21,7 +21,10 @@ interface Result {
   best: number;
   newBest: boolean;
   gotCap: boolean;
+  gotBikini: boolean;
 }
+type Banner = 'cap' | 'bikini' | null;
+const fmt = (n: number) => n.toLocaleString('ko-KR');
 
 /** 도로 반폭(m): x = ±1 */
 const ROAD_W = 5;
@@ -312,11 +315,15 @@ function RaceScreen() {
   const [count, setCount] = useState(3);
   const [lives, setLives] = useState<number>(RACE.lives);
   const [result, setResult] = useState<Result | null>(null);
-  const [capBanner, setCapBanner] = useState(false);
+  const [banner, setBanner] = useState<Banner>(null);
   const best = useRewards((s) => s.raceBest);
   const hasCap = useRewards((s) => s.teslaCap);
+  const hasBikini = useRewards((s) => s.teslaBikini);
   const keys = useRef({ left: false, right: false, touchL: false, touchR: false });
   const gotCap = useRef(false);
+  const gotBikini = useRef(false);
+  /** 이번 판의 다음 목표 점수(1000 → 8000) */
+  const goalRef = useRef<number>(TESLA_CAP_SCORE);
   const timers = useRef<number[]>([]);
 
   const go = useCallback((p: Phase) => {
@@ -330,6 +337,8 @@ function RaceScreen() {
     timers.current = [];
     race.current = createRace((Math.random() * 4294967296) >>> 0);
     gotCap.current = false;
+    gotBikini.current = false;
+    goalRef.current = TESLA_CAP_SCORE;
     spaceSfx.emit('beep');
     for (let i = 1; i <= 3; i++) {
       timers.current.push(
@@ -350,7 +359,7 @@ function RaceScreen() {
   /** 다시 하기 */
   const start = useCallback(() => {
     setResult(null);
-    setCapBanner(false);
+    setBanner(null);
     setLives(RACE.lives);
     setCount(3);
     go('count');
@@ -422,7 +431,7 @@ function RaceScreen() {
       const steer = (k.right || k.touchR ? 1 : 0) - (k.left || k.touchL ? 1 : 0);
       steerS += (steer - steerS) * (1 - Math.exp(-12 * dt));
       if (phaseRef.current === 'run') {
-        stepRace(s, dt, steer, TESLA_CAP_SCORE);
+        stepRace(s, dt, steer, goalRef.current);
         for (const e of s.events) {
           if (e === 'crash') {
             spaceSfx.emit('crash');
@@ -431,17 +440,19 @@ function RaceScreen() {
           } else if (e === 'battery') spaceSfx.emit('star');
           else if (e === 'goal') {
             const r = recordRaceScore(raceScore(s));
-            if (r.newCap) {
-              gotCap.current = true;
-              setCapBanner(true);
+            if (goalRef.current === TESLA_CAP_SCORE) goalRef.current = TESLA_BIKINI_SCORE;
+            if (r.newCap) gotCap.current = true;
+            if (r.newBikini) gotBikini.current = true;
+            if (r.newCap || r.newBikini) {
+              setBanner(r.newBikini ? 'bikini' : 'cap');
               spaceSfx.emit('starAll');
-              timers.current.push(window.setTimeout(() => setCapBanner(false), 3500));
+              timers.current.push(window.setTimeout(() => setBanner(null), r.newBikini ? 5000 : 3500));
             }
           } else if (e === 'over') {
             const score = raceScore(s);
             const prevBest = useRewards.getState().raceBest;
             const r = recordRaceScore(score);
-            setResult({ score, best: Math.max(prevBest, score), newBest: r.newBest, gotCap: gotCap.current || r.newCap });
+            setResult({ score, best: Math.max(prevBest, score), newBest: r.newBest, gotCap: gotCap.current || r.newCap, gotBikini: gotBikini.current || r.newBikini });
             go('over');
           }
         }
@@ -469,7 +480,9 @@ function RaceScreen() {
       const score = raceScore(s);
       if (scoreEl.current) scoreEl.current.textContent = score.toLocaleString('ko-KR');
       if (speedEl.current) speedEl.current.textContent = `${Math.round(s.speed * 3.6)}`;
-      if (barEl.current) barEl.current.style.width = `${Math.min(100, (score / TESLA_CAP_SCORE) * 100)}%`;
+      // 목표 막대: 수모 전엔 1000점까지, 그다음엔 8000점까지
+      const target = !useRewards.getState().teslaCap && score < TESLA_CAP_SCORE ? TESLA_CAP_SCORE : TESLA_BIKINI_SCORE;
+      if (barEl.current) barEl.current.style.width = `${Math.min(100, (score / target) * 100)}%`;
     };
     raf = requestAnimationFrame(frame);
     return () => {
@@ -495,7 +508,13 @@ function RaceScreen() {
           <div className="text-caption text-mist">최고 {best.toLocaleString('ko-KR')}</div>
         </div>
         <div className="glass flex-1 px-4 py-2 text-caption text-foam sm:max-w-md">
-          <div className="mb-1 font-bold">{hasCap ? '🏆 테슬라 수모 획득! 최고 기록에 도전해요' : `🎁 ${TESLA_CAP_SCORE.toLocaleString('ko-KR')}점 넘기면 테슬라 수모`}</div>
+          <div className="mb-1 font-bold">
+            {hasBikini
+              ? '🏆 테슬라 수모·비키니 모두 획득! 최고 기록에 도전해요'
+              : hasCap
+                ? `👙 ${fmt(TESLA_BIKINI_SCORE)}점 넘기면 테슬라 비키니!`
+                : `🎁 ${fmt(TESLA_CAP_SCORE)}점 테슬라 수모 · ${fmt(TESLA_BIKINI_SCORE)}점 테슬라 비키니`}
+          </div>
           <div className="h-2 overflow-hidden rounded-full bg-foam/15">
             <div ref={barEl} className="h-full rounded-full bg-[#E31937]" style={{ width: '0%' }} />
           </div>
@@ -517,9 +536,11 @@ function RaceScreen() {
           <div className="text-[96px] font-black text-foam drop-shadow-[0_4px_16px_rgba(0,0,0,0.6)]">{count}</div>
         </div>
       )}
-      {capBanner && (
+      {banner && (
         <div className="pointer-events-none absolute inset-x-0 top-28 flex justify-center">
-          <div className="rounded-2xl bg-[#E31937] px-6 py-3 text-body font-extrabold text-white shadow-lg">🎁 테슬라 수모 획득! 계속 달려서 최고 기록을 노려요</div>
+          <div className="rounded-2xl bg-[#E31937] px-6 py-3 text-body font-extrabold text-white shadow-lg">
+            {banner === 'bikini' ? '👙 테슬라 비키니 획득! 지금 입었어요' : `🎁 테슬라 수모 획득! ${fmt(TESLA_BIKINI_SCORE)}점이면 테슬라 비키니`}
+          </div>
         </div>
       )}
       {phase === 'over' && result && (
@@ -531,11 +552,15 @@ function RaceScreen() {
               최고 {result.best.toLocaleString('ko-KR')}점{result.newBest ? ' · 🎉 새 기록!' : ''}
             </div>
             <div className="mt-3 text-body">
-              {result.gotCap
-                ? '🎁 테슬라 수모를 받았어요! 지금 쓰고 있어요(캐릭터 → 소품에서 끄기)'
-                : hasCap
-                  ? '🏆 테슬라 수모는 이미 받았어요'
-                  : `${TESLA_CAP_SCORE.toLocaleString('ko-KR')}점까지 ${Math.max(0, TESLA_CAP_SCORE - result.score).toLocaleString('ko-KR')}점 남았어요`}
+              {result.gotBikini
+                ? '👙 테슬라 비키니를 받았어요! 지금 입고 있어요(캐릭터 → 수영복에서 바꾸기)'
+                : result.gotCap
+                  ? `🎁 테슬라 수모를 받았어요! 지금 쓰고 있어요. 다음은 ${fmt(TESLA_BIKINI_SCORE)}점 테슬라 비키니`
+                  : hasBikini
+                    ? '🏆 테슬라 수모·비키니는 이미 받았어요'
+                    : hasCap
+                      ? `테슬라 비키니(${fmt(TESLA_BIKINI_SCORE)}점)까지 ${fmt(Math.max(0, TESLA_BIKINI_SCORE - result.score))}점 남았어요`
+                      : `${fmt(TESLA_CAP_SCORE)}점까지 ${fmt(Math.max(0, TESLA_CAP_SCORE - result.score))}점 남았어요`}
             </div>
             <div className="mt-4 flex justify-center gap-2">
               <button type="button" onClick={start} className="h-11 rounded-xl bg-[#E31937] px-5 text-body font-bold text-white hover:brightness-110">

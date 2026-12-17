@@ -11,7 +11,7 @@ import {
   resolveSeed,
   seedFromId,
   SKIN_TONES,
-  SUITS,
+  RANDOM_SUITS,
 } from '@/src/game/player/appearance';
 import { HairSpring, hairTrailAngle } from '@/src/game/player/hairSpring';
 import { resolveExpression } from '@/src/game/player/faceTexture';
@@ -67,7 +67,7 @@ describe('외형 시드', () => {
     expectUniform('body', BODY_TYPES.length);
     expectUniform('skin', SKIN_TONES.length);
     expectUniform('hair', HAIR_STYLES.length);
-    expectUniform('suit', SUITS.length);
+    expectUniform('suit', RANDOM_SUITS);
     expectUniform('eyes', EYES.length);
     expectUniform('mouth', MOUTHS.length);
     expectUniform('hairColor', HAIR_COLORS.length);
@@ -76,7 +76,7 @@ describe('외형 시드', () => {
     expect(hMin).toBeGreaterThanOrEqual(0.92);
     expect(hMax).toBeLessThanOrEqual(1.08);
     // 몸 3 × 머리 7 × 수영복 3 = 63 조합이 모두 나온다
-    expect(combos.size).toBe(BODY_TYPES.length * HAIR_STYLES.length * SUITS.length);
+    expect(combos.size).toBe(BODY_TYPES.length * HAIR_STYLES.length * RANDOM_SUITS);
   });
 
   it('수신 ap 검증: 32비트 부호 없는 정수만, 없으면 id 해시로 대체', () => {

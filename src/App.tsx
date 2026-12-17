@@ -56,7 +56,8 @@ import { resetSkyRoute } from '@/src/game/sky/airRoute';
 import { spaceFlight, useRealm } from '@/src/space/flightState';
 import { launchToSpace, returnToEarth } from '@/src/space/realm';
 import { photoActive } from '@/src/space/moonRabbits/rabbitState';
-import { raceActive } from '@/src/space/mars/elonState';
+import { raceActive, useElon } from '@/src/space/mars/elonState';
+import { useRewards } from '@/src/store/rewards';
 import { useStarbook } from '@/src/store/starbook';
 import { RealmFade } from '@/src/space/RealmFade';
 import { SpaceHud } from '@/src/space/SpaceHud';
@@ -173,7 +174,7 @@ function Game() {
   useEffect(() => {
     if (debug || netDebug) {
       // 디버그 전용 콘솔 핸들(자동 검증용)
-      (window as unknown as Record<string, unknown>).__yy = { player, engine, input, useGame, useSettings, useQuality, usePassport, cameraState, underwaterState, audio, weatherState, remotePeers, shared, decorStats, creatureStats, creatureList: () => creatureDebug.list(), creatureTarget, useCatch, startCatch, useDex, bubbleApi, net, spaceFlight, useStarbook, wakppuRt,
+      (window as unknown as Record<string, unknown>).__yy = { player, engine, input, useGame, useSettings, useQuality, usePassport, cameraState, underwaterState, audio, weatherState, remotePeers, shared, decorStats, creatureStats, creatureList: () => creatureDebug.list(), creatureTarget, useCatch, startCatch, useDex, bubbleApi, net, spaceFlight, useStarbook, wakppuRt, useElon, useRewards,
         // 디버그: 지금 위치 주변 바다생물 스폰(Phase A)
         creaturesNear: () => spawnsNear(player.geo.lat, player.geo.lon, Date.now(), worldSpawnEnv(engine.world)) };
     }
