@@ -15,7 +15,7 @@ import { RhythmGame } from './rhythm/RhythmGame';
 import { PhotoBooth } from './rhythm/PhotoBooth';
 import { iAmChampion, useRhythm } from './rhythm/rhythmStore';
 import { openBooth, rhythmActive, startRhythm, useRhythmUi } from './rhythm/rhythmUi';
-import { TESLA_CAP_SCORE, useRewards } from '@/src/store/rewards';
+import { TESLA_BIKINI_SCORE, TESLA_CAP_SCORE, useRewards } from '@/src/store/rewards';
 import { useWakppu } from './wakppu/wakppuState';
 import { WAKPPU_TYPES } from './wakppu/wakppuTypes';
 import { useStarbook } from '@/src/store/starbook';
@@ -45,6 +45,7 @@ export function SpaceHud({ compact }: { compact: boolean }) {
   const racing = useElon((s) => s.race);
   const raceBest = useRewards((s) => s.raceBest);
   const hasCap = useRewards((s) => s.teslaCap);
+  const hasBikini = useRewards((s) => s.teslaBikini);
   const rhNear = useRhythmUi((s) => s.near);
   const rhKm = useRhythmUi((s) => s.km);
   const rhBusy = useRhythmUi((s) => s.game || s.booth);
@@ -150,9 +151,10 @@ export function SpaceHud({ compact }: { compact: boolean }) {
           <div className="glass w-[min(92vw,420px)] px-5 py-4 text-foam">
             <div className="text-body font-bold">🚀 일론 머스크</div>
             <p className="mt-1 text-body">
-              화성 갈끄니까~ 온 김에 테슬라 레이스 한 판 할래? {TESLA_CAP_SCORE.toLocaleString('ko-KR')}점 넘기면 <b className="text-[#ff8a8a]">테슬라 로고 수모</b> 줄게!
+              화성 갈끄니까~ 온 김에 테슬라 레이스 한 판 할래? 갈수록 빨라져! {fmt(TESLA_CAP_SCORE)}점 넘기면 <b className="text-[#ff8a8a]">테슬라 로고 수모</b>, {fmt(TESLA_BIKINI_SCORE)}점 넘기면{' '}
+              <b className="text-[#ff8a8a]">테슬라 비키니</b> 줄게!
             </p>
-            <p className="mt-1 text-caption text-mist">{hasCap ? `🏆 수모 받음 · 최고 ${fmt(raceBest)}점` : raceBest > 0 ? `최고 ${fmt(raceBest)}점` : '← → 로 바위를 피하고 ⚡배터리를 주워요'}</p>
+            <p className="mt-1 text-caption text-mist">{hasBikini ? `👙 비키니 받음 · 최고 ${fmt(raceBest)}점` : hasCap ? `🏆 수모 받음 · 최고 ${fmt(raceBest)}점` : raceBest > 0 ? `최고 ${fmt(raceBest)}점` : '← → 로 바위를 피하고 ⚡배터리를 주워요'}</p>
             <div className="mt-3 flex gap-2">
               <button type="button" onClick={startRace} className="h-10 flex-1 rounded-xl bg-[#E31937] text-body font-bold text-white hover:brightness-110">
                 레이스 시작{compact ? '' : ' (F)'}

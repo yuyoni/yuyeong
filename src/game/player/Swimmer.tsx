@@ -279,14 +279,49 @@ const hairGeo = (s: HairStyle) => {
 };
 
 // ───── 머티리얼 ─────
-/** 2톤(피부/수영복) 구간: y가 [lo, hi]면 수영복, 원피스 어깨끈 */
+/** 2톤(피부/수영복) 구간: y가 [lo, hi]면 수영복, 원피스 어깨끈. bikini면 구간 대신 셰이더의 비키니 모양(BIKINI_GLSL) */
 interface Tone {
   lo: number;
   hi: number;
   strap: boolean;
+  bikini?: boolean;
 }
 const ALL_SKIN: Tone = { lo: 9, hi: 9, strap: false };
 const ALL_SUIT: Tone = { lo: -9, hi: 9, strap: false };
+const BIKINI_TONE: Tone = { lo: -9, hi: 9, strap: false, bikini: true };
+/** 테슬라 비키니 색(플레이어 색과 상관없이 고정): 테슬라 레드 + 흰 끈·로고 */
+export const TESLA_BIKINI_COLORS = { main: '#E31937', accent: '#FFFFFF' } as const;
+
+/**
+ * 테슬라 비키니 모양(골반 좌표, 정면 −Z). 몸통 메시 두 개(lower/upper)가 같은 식을 쓴다.
+ *  - 위: 세모 컵 두 개(가슴선 0.25~0.375, |x| 0.085 중심) + 가슴 밑 흰 밴드 + 목으로 올라가는 흰 홀터 끈 + 목 끈
+ *  - 아래: 로우라이즈(옆 0.012, 앞 가운데는 V로 살짝 내려감) + 흰 허리 테두리 + 앞 가운데 흰 테슬라 T
+ * 결과: yyMain(빨강), yyTrim(흰색)
+ */
+const BIKINI_GLSL = `
+  float ax = abs(x);
+  float front = 1.0 - smoothstep(-0.07, -0.01, z);
+  // 아래
+  float top = 0.012 - 0.024 * front * exp(-(x * x) / 0.0049);
+  float bottom = 1.0 - step(top, y);
+  float waist = bottom * (1.0 - smoothstep(0.007, 0.013, top - y));
+  // 앞 가운데 테슬라 T(가로 휜 띠 + 아래로 좁아지는 기둥)
+  float ls = 0.032;
+  float lv = y + 0.062;
+  float bar = step(abs(lv - (0.78 * ls - 0.3 * x * x / ls)), 0.17 * ls) * step(ax, ls);
+  float stem = step(ax, ls * mix(0.13, 0.24, clamp((lv + ls) / (1.5 * ls), 0.0, 1.0))) * step(-ls, lv) * step(lv, 0.5 * ls);
+  float logo = max(bar, stem) * front * step(z, -0.05);
+  // 위
+  float t = clamp((y - 0.252) / 0.123, 0.0, 1.0);
+  float hw = mix(0.066, 0.008, t);
+  float cup = step(0.252, y) * step(y, 0.375) * step(abs(ax - 0.085), hw) * front;
+  float band = step(0.236, y) * step(y, 0.254);
+  float sx = mix(0.085, 0.05, clamp((y - 0.375) / 0.155, 0.0, 1.0));
+  float halter = step(0.37, y) * step(y, 0.55) * step(abs(ax - sx), 0.008) * front;
+  float neck = step(abs(y - 0.548), 0.007);
+  yyMain = max(bottom, cup);
+  yyTrim = max(max(waist, logo), max(band, max(halter, neck)));
+`;
 
 /** 수영복 종류별 부위 구간(골반 좌표/세그먼트 로컬 y) */
 export function suitTones(kind: SuitType): { lower: Tone; upper: Tone; thigh: Tone; upperArm: Tone } {
@@ -300,6 +335,9 @@ export function suitTones(kind: SuitType): { lower: Tone; upper: Tone; thigh: To
     case 'rashguard':
       // 목 아래 몸통 전체 + 위팔 + 반바지
       return { lower: { lo: -9, hi: 0.53, strap: false }, upper: { lo: -9, hi: 0.53, strap: false }, thigh: { lo: -0.14, hi: 9, strap: false }, upperArm: ALL_SUIT };
+    case 'tesla_bikini':
+      // 몸통은 셰이더 비키니 모양, 허벅지는 맨 위 0.015만(다리 라인을 높게)
+      return { lower: BIKINI_TONE, upper: BIKINI_TONE, thigh: { lo: -0.015, hi: 9, strap: false }, upperArm: ALL_SKIN };
   }
 }
 
@@ -317,6 +355,7 @@ function patch(m: MeshStandardMaterial, tone: Tone | null, skin: Color | null, s
     uAccent: { value: accent ?? new Color() },
     uTone: { value: new Vector2(tone?.lo ?? 9, tone?.hi ?? 9) },
     uStrap: { value: tone?.strap ? 1 : 0 },
+    uBikini: { value: tone?.bikini ? 1 : 0 },
   };
   m.onBeforeCompile = (s) => {
     s.uniforms.uTime = shared.uTime;
@@ -347,6 +386,7 @@ uniform vec3 uSuitCol;
 uniform vec3 uAccent;
 uniform vec2 uTone;
 uniform float uStrap;
+uniform float uBikini;
 varying vec3 vCWorld;
 varying float vCUp;
 varying vec3 vCLocal;
@@ -357,17 +397,30 @@ ${voronoiGlsl}`,
         '#include <color_fragment>',
         toned
           ? `#include <color_fragment>
+float yySuit = 0.0;
+float yyMain = 0.0;
 {
   float y = vCLocal.y;
-  float suit = step(uTone.x, y) * step(y, uTone.y);
-  // 원피스 어깨끈: 가슴선 위 ~ 어깨, |x| ≈ 0.11
-  float strap = uStrap * step(uTone.y, y) * step(y, 0.53) * (1.0 - smoothstep(0.018, 0.028, abs(abs(vCLocal.x) - 0.11)));
-  suit = max(suit, strap);
-  // 가장자리 보조색 띠(경계에서 0.02)
-  float edge = suit * (1.0 - smoothstep(0.012, 0.022, min(abs(y - uTone.x), abs(y - uTone.y))));
-  vec3 c = mix(uSkinCol, uSuitCol, suit);
-  c = mix(c, uAccent, edge * (1.0 - strap));
-  diffuseColor.rgb = c;
+  if (uBikini > 0.5) {
+    float x = vCLocal.x;
+    float z = vCLocal.z;
+    float yyTrim = 0.0;
+    ${BIKINI_GLSL}
+    yySuit = max(yyMain, yyTrim);
+    diffuseColor.rgb = mix(mix(uSkinCol, uSuitCol, yyMain), uAccent, yyTrim);
+    yyMain *= 1.0 - yyTrim;
+  } else {
+    float suit = step(uTone.x, y) * step(y, uTone.y);
+    // 원피스 어깨끈: 가슴선 위 ~ 어깨, |x| ≈ 0.11
+    float strap = uStrap * step(uTone.y, y) * step(y, 0.53) * (1.0 - smoothstep(0.018, 0.028, abs(abs(vCLocal.x) - 0.11)));
+    suit = max(suit, strap);
+    // 가장자리 보조색 띠(경계에서 0.02)
+    float edge = suit * (1.0 - smoothstep(0.012, 0.022, min(abs(y - uTone.x), abs(y - uTone.y))));
+    vec3 c = mix(uSkinCol, uSuitCol, suit);
+    c = mix(c, uAccent, edge * (1.0 - strap));
+    diffuseColor.rgb = c;
+    yySuit = suit;
+  }
 }`
           : '#include <color_fragment>',
       )
@@ -375,7 +428,7 @@ ${voronoiGlsl}`,
         '#include <roughnessmap_fragment>',
         toned
           ? `#include <roughnessmap_fragment>
-roughnessFactor = mix(0.6, 0.5, step(uTone.x, vCLocal.y) * step(vCLocal.y, uTone.y));`
+roughnessFactor = mix(0.6, uBikini > 0.5 ? 0.3 : 0.5, yySuit);`
           : '#include <roughnessmap_fragment>',
       )
       .replace(
@@ -400,7 +453,18 @@ roughnessFactor = mix(0.6, 0.5, step(uTone.x, vCLocal.y) * step(vCLocal.y, uTone
   // 역광 림: 시선과 노멀이 직각에 가까울수록(실루엣)
   float rim = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0);
   totalEmissiveRadiance += diffuseColor.rgb * (0.06 + uUwFogColor * 0.6 * uw) + vec3(0.498, 0.878, 0.902) * rim * 0.25;
-}`,
+}${
+          toned
+            ? `
+{
+  // 테슬라 비키니 반짝이: 빨간 천 위 작은 점들이 따로따로 깜박인다
+  vec3 gc = floor(vCLocal * 220.0);
+  float gh = fract(sin(dot(gc, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+  float tw = 0.5 + 0.5 * sin(uTime * 4.0 + gh * 60.0);
+  totalEmissiveRadiance += vec3(1.0, 0.85, 0.85) * uBikini * yyMain * step(0.965, gh) * tw * tw * 0.9;
+}`
+            : ''
+        }`,
       )
       .replace(
         '#include <dithering_fragment>',
@@ -430,7 +494,7 @@ function cached(key: string, make: () => MeshStandardMaterial): MeshStandardMate
 }
 /** 피부/수영복 2톤 몸 머티리얼 */
 const toneMat = (skin: string, suit: string, accent: string, t: Tone) =>
-  cached(`tone|${skin}|${suit}|${accent}|${t.lo}|${t.hi}|${t.strap}`, () =>
+  cached(`tone|${skin}|${suit}|${accent}|${t.lo}|${t.hi}|${t.strap}|${t.bikini ? 1 : 0}`, () =>
     patch(new MeshStandardMaterial({ color: '#ffffff', roughness: 0.6 }), t, new Color(skin), new Color(suit), new Color(accent)),
   );
 const skinMat = (tone: string) => cached(`skin|${tone}`, () => patch(new MeshStandardMaterial({ color: tone, roughness: 0.6 }), null, null, null, null));
@@ -581,7 +645,11 @@ export function createSwimmer(ap: Appearance, color: string): SwimmerRig {
   const legR = mkLeg(1);
 
   const applySuit = (c: string) => {
-    for (const t of toned) t.mesh.material = t.tone === ALL_SKIN ? skin : toneMat(ap.skin, c, ap.suitAccent, t.tone);
+    // 테슬라 비키니는 색이 고정(수영모는 그대로 내 색)
+    const bk = ap.suit === 'tesla_bikini';
+    const sc = bk ? TESLA_BIKINI_COLORS.main : c;
+    const ac = bk ? TESLA_BIKINI_COLORS.accent : ap.suitAccent;
+    for (const t of toned) t.mesh.material = t.tone === ALL_SKIN ? skin : toneMat(ap.skin, sc, ac, t.tone);
     if (capMesh) capMesh.material = capMat(c);
   };
   applySuit(color);

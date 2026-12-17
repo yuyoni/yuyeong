@@ -15,12 +15,13 @@ import {
   HAIR_STYLES,
   HAIR_STYLE_LABEL,
   SKIN_TONES,
+  TESLA_BIKINI,
   lookEquals,
   randomLook,
   type Look,
 } from '@/src/game/player/appearance';
 import { IconButton, Toggle, useFocusTrap } from './components/controls';
-import { TESLA_CAP_SCORE, useRewards } from '@/src/store/rewards';
+import { TESLA_BIKINI_SCORE, TESLA_CAP_SCORE, useRewards } from '@/src/store/rewards';
 
 const CharacterPreview = dynamic(() => import('./CharacterPreview').then((m) => m.CharacterPreview), { ssr: false });
 
@@ -33,7 +34,8 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'acc', label: '소품' },
 ];
 const BODY_LABEL = ['날씬', '보통', '튼튼'];
-const SUIT_LABEL = ['원피스', '트렁크', '래시가드'];
+/** 마지막(테슬라 비키니)은 레이스 8000점 보상이라 받아야 보인다 */
+const SUIT_LABEL = ['원피스', '트렁크', '래시가드', '👙 테슬라 비키니'];
 const EYE_LABEL = ['동그란 눈', '웃는 눈', '졸린 눈', '반짝 눈'];
 const MOUTH_LABEL = ['미소', '활짝', '오', '일자'];
 const SKIN_LABEL = ['아주 밝은', '밝은', '중간', '갈색', '짙은 갈색', '아주 짙은'];
@@ -151,6 +153,7 @@ export function CharacterPanel() {
     return () => window.removeEventListener('keydown', onKey);
   }, [open, togglePanel]);
   const teslaCap = useRewards((r) => r.teslaCap);
+  const teslaBikini = useRewards((r) => r.teslaBikini);
 
   if (!open) return null;
   const close = () => togglePanel('character', false);
@@ -235,12 +238,21 @@ export function CharacterPanel() {
             {tab === 'suit' && (
               <>
                 <Group title="수영복 종류">
-                  {SUIT_LABEL.map((name, i) => (
-                    <Chip key={name} selected={l.suit === i} onClick={() => set({ suit: i })}>
-                      {name}
-                    </Chip>
-                  ))}
+                  {SUIT_LABEL.map((name, i) =>
+                    i === TESLA_BIKINI && !teslaBikini && l.suit !== i ? null : (
+                      <Chip key={name} selected={l.suit === i} onClick={() => set({ suit: i })}>
+                        {name}
+                      </Chip>
+                    ),
+                  )}
                 </Group>
+                {l.suit === TESLA_BIKINI ? (
+                  <p className="text-caption text-mist">테슬라 비키니는 테슬라 레드 + 흰 끈, 앞에 T 로고가 있어요(색은 바뀌지 않아요)</p>
+                ) : (
+                  !teslaBikini && (
+                    <p className="text-caption text-mist">🔒 테슬라 비키니: 화성의 일론 머스크에게 말 걸고 테슬라 레이스 {TESLA_BIKINI_SCORE.toLocaleString('ko-KR')}점 넘기기</p>
+                  )
+                )}
                 <Group title="수영복 색 (내 색)">
                   {CAP_COLORS.map((c, i) => (
                     <Swatch key={c} color={c} selected={draft.color === c} onClick={() => setDraft((d) => ({ ...d, color: c }))} label={`수영복 색 ${CAP_COLOR_LABEL[i] ?? i + 1}`} />

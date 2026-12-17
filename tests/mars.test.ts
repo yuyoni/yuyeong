@@ -4,8 +4,8 @@ import { MARS_GEO, SPACE, marsCenter, moonCenter, type Vec3 } from '@/src/space/
 import { CONSTELLATIONS, fragmentPosition } from '@/src/space/constellations';
 import { bodySpot, moonSpot, type MoonSpot } from '@/src/space/moonRabbits/rabbitState';
 import { RACE, createRace, raceScore, stepRace, type RaceState } from '@/src/space/mars/race/raceLogic';
-import { TESLA_CAP_SCORE, applyRaceScore, sanitizeRewards } from '@/src/store/rewards';
-import { DEFAULT_LOOK, apWithLogo, appearanceFromAp, lookKey, lookToAppearance, packLook, sanitizeLook } from '@/src/game/player/appearance';
+import { EMPTY_REWARDS, TESLA_BIKINI_SCORE, TESLA_CAP_SCORE, applyRaceScore, sanitizeRewards } from '@/src/store/rewards';
+import { DEFAULT_LOOK, RANDOM_SUITS, TESLA_BIKINI, apWithLogo, lookFromSeed, unpackLook, appearanceFromAp, lookKey, lookToAppearance, packLook, sanitizeLook } from '@/src/game/player/appearance';
 import { parseMsg } from '@/src/net/protocol';
 
 const idle: SpaceControls = { forward: 0, strafe: 0, up: 0, fast: false, camYaw: 0, camPitch: 0 };
@@ -140,6 +140,46 @@ describe('테슬라 레이스', () => {
     stepRace(s, 1 / 60, 0, 1e9);
     expect(s.dist).toBe(d);
   });
+  it('갈수록 빨라진다: 가속이 점점 커지고, 빠를수록 같은 거리에 점수가 더 오른다', () => {
+    const s = createRace(1);
+    s.objs.length = 0;
+    const speedAt: number[] = [];
+    for (let i = 1; i <= 60 * 90; i++) {
+      s.nextRow = Infinity;
+      stepRace(s, 1 / 60, 0, 1e9);
+      if (i % (60 * 30) === 0) speedAt.push(s.speed);
+    }
+    // 0~30초보다 30~60초에 더 많이 빨라진다
+    expect(speedAt[1] - speedAt[0]).toBeGreaterThan(speedAt[0] - RACE.startSpeed);
+    expect(speedAt[2]).toBeGreaterThan(RACE.startSpeed * 3.5);
+    expect(speedAt[2]).toBeLessThanOrEqual(RACE.maxSpeed);
+    const fast = createRace(1);
+    fast.speed = RACE.maxSpeed;
+    fast.nextRow = Infinity;
+    stepRace(fast, 0.05, 0, 1e9);
+    const slow = createRace(1);
+    slow.nextRow = Infinity;
+    stepRace(slow, 0.05, 0, 1e9);
+    expect(raceScore(fast) / fast.dist).toBeGreaterThan((raceScore(slow) / slow.dist) * 3);
+  });
+  it('목표 이벤트는 목표마다 한 번(1000 → 8000)', () => {
+    const s = createRace(1);
+    s.objs.length = 0;
+    const hits: number[] = [];
+    let goal = TESLA_CAP_SCORE;
+    for (let i = 0; i < 60 * 200 && hits.length < 2; i++) {
+      s.nextRow = Infinity;
+      stepRace(s, 1 / 60, 0, goal);
+      if (s.events.includes('goal')) {
+        hits.push(raceScore(s));
+        goal = TESLA_BIKINI_SCORE;
+      }
+    }
+    expect(hits.length).toBe(2);
+    expect(hits[0]).toBeGreaterThanOrEqual(TESLA_CAP_SCORE);
+    expect(hits[0]).toBeLessThan(TESLA_CAP_SCORE + 50);
+    expect(hits[1]).toBeGreaterThanOrEqual(TESLA_BIKINI_SCORE);
+  });
   it('바위를 피하고 배터리를 주우면 1분 안에 1000점(목표 이벤트는 한 번)', () => {
     let reached = 0;
     for (const seed of [1, 2, 3, 4, 5]) {
@@ -169,17 +209,37 @@ describe('테슬라 레이스', () => {
 
 describe('보상(테슬라 수모)', () => {
   it('1000점 이상 처음이면 수모, 최고 점수 갱신', () => {
-    const a = applyRaceScore({ raceBest: 0, teslaCap: false }, 999);
+    const a = applyRaceScore(EMPTY_REWARDS, 999);
     expect(a).toMatchObject({ newBest: true, newCap: false, next: { raceBest: 999, teslaCap: false } });
     const b = applyRaceScore(a.next, 1000);
     expect(b).toMatchObject({ newCap: true, next: { teslaCap: true, raceBest: 1000 } });
     const c = applyRaceScore(b.next, 500);
     expect(c).toMatchObject({ newBest: false, newCap: false, next: { raceBest: 1000, teslaCap: true } });
   });
-  it('저장값 검증', () => {
-    expect(sanitizeRewards(null)).toEqual({ raceBest: 0, teslaCap: false });
-    expect(sanitizeRewards({ raceBest: -3, teslaCap: 'yes' })).toEqual({ raceBest: 0, teslaCap: false });
-    expect(sanitizeRewards({ raceBest: 1234.7, teslaCap: true })).toEqual({ raceBest: 1234, teslaCap: true });
+  it('8000점 이상 처음이면 비키니(수모가 없으면 같이), 두 번은 안 준다', () => {
+    const a = applyRaceScore({ raceBest: 3000, teslaCap: true, teslaBikini: false }, TESLA_BIKINI_SCORE - 1);
+    expect(a).toMatchObject({ newBikini: false, next: { teslaBikini: false } });
+    const b = applyRaceScore(a.next, TESLA_BIKINI_SCORE);
+    expect(b).toMatchObject({ newBikini: true, newCap: false, next: { teslaBikini: true, teslaCap: true } });
+    expect(applyRaceScore(b.next, 9000)).toMatchObject({ newBikini: false, newBest: true });
+    expect(applyRaceScore(EMPTY_REWARDS, 8500)).toMatchObject({ newCap: true, newBikini: true });
+  });
+  it('저장값 검증(예전 저장값엔 비키니가 없다)', () => {
+    expect(sanitizeRewards(null)).toEqual(EMPTY_REWARDS);
+    expect(sanitizeRewards({ raceBest: -3, teslaCap: 'yes', teslaBikini: 1 })).toEqual(EMPTY_REWARDS);
+    expect(sanitizeRewards({ raceBest: 1234.7, teslaCap: true })).toEqual({ raceBest: 1234, teslaCap: true, teslaBikini: false });
+    expect(sanitizeRewards({ raceBest: 9000, teslaCap: true, teslaBikini: true }).teslaBikini).toBe(true);
+  });
+});
+describe('테슬라 비키니(수영복 3번)', () => {
+  const look = { ...DEFAULT_LOOK, suit: TESLA_BIKINI };
+  it('패킹 2비트에 들어가고 되살아난다', () => {
+    expect(unpackLook(packLook(look)).suit).toBe(TESLA_BIKINI);
+    expect(appearanceFromAp(packLook(look)).suit).toBe('tesla_bikini');
+    expect(sanitizeLook({ ...look })?.suit).toBe(TESLA_BIKINI);
+  });
+  it('무작위(시드) 외형에는 나오지 않는다', () => {
+    for (let s = 0; s < 3000; s++) expect(lookFromSeed((s * 2654435761) >>> 0).suit).toBeLessThan(RANDOM_SUITS);
   });
 });
 
