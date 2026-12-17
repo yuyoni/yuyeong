@@ -81,7 +81,7 @@ function SpaceRemoteAvatar({ id }: { id: string }) {
   const tagEl = useRef<HTMLDivElement>(null);
   useEffect(() => rig.setColor(look.color), [rig, look.color]);
   // 리듬 행성 1등이면 금메달
-  useMedal(rig, useRhythm((s) => s.champ?.who === id));
+  useMedal(rig, useRhythm((s) => s.total?.who === id));
   // rig.dispose()를 cleanup에서 부르지 않는다(StrictMode 가짜 언마운트에 씬에서 빠짐). <primitive>가 떼어 낸다
   const subscribe = useMemo(
     () => (cb: (k: EmoteKind) => void) =>

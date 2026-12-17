@@ -126,7 +126,7 @@ class NetClient {
     // 리듬 기록·사진 포즈가 바뀌어도 바로 알린다
     this.offs.push(
       useRhythm.subscribe((s, prev) => {
-        if (s.best !== prev.best || s.pose !== prev.pose) this.sendHello(true);
+        if (s.best.join() !== prev.best.join() || s.pose !== prev.pose) this.sendHello(true);
       }),
     );
     const onHide = () => this.sendLeave();
@@ -231,7 +231,7 @@ class NetClient {
     this.lastHello = now;
     const p = useGame.getState().profile;
     const rh = useRhythm.getState();
-    this.send({ t: 'h', id: sessionId, n: p.name, c: p.color, ap: packLook(p.look), v: PROTOCOL_VERSION, cl: p.look.capLogo ?? 0, rb: rh.best, rp: rh.pose });
+    this.send({ t: 'h', id: sessionId, n: p.name, c: p.color, ap: packLook(p.look), v: PROTOCOL_VERSION, cl: p.look.capLogo ?? 0, rb: rh.best[0], rb2: rh.best[1], rb3: rh.best[2], rp: rh.pose });
   }
 
   private receive(raw: unknown, from: string): void {
@@ -274,7 +274,7 @@ class NetClient {
           if (g) g.color = e.peer.color;
           // 리듬 행성 기록: 지금까지 본 1등보다 높으면 전광판에
           const pr = e.peer;
-          if (pr.rb > 0) useRhythm.getState().seen({ who: pr.id, name: pr.name, ap: pr.ap, color: pr.color, score: pr.rb, pose: pr.rp, at: Date.now() });
+          if (pr.rb.some((x) => x > 0)) useRhythm.getState().seen({ who: pr.id, name: pr.name, ap: pr.ap, color: pr.color, scores: pr.rb, pose: pr.rp, at: Date.now() });
         }
         break;
       case 'chat':

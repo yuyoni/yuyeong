@@ -3,7 +3,8 @@ import { create } from 'zustand';
 import { useGame } from '@/src/store/game';
 import { lookKey } from '@/src/game/player/appearance';
 import type { MoonSpot } from '../moonRabbits/rabbitState';
-import { useRhythm } from './rhythmStore';
+import { useRhythm, type RecordResult } from './rhythmStore';
+import type { DiffIndex } from './song';
 
 export const STAGE = {
   /** 무대 둘레 이 거리 안이면 시작 가능(u) */
@@ -51,7 +52,7 @@ export function closeBooth(): void {
 }
 
 /** 게임 결과 기록(내 프로필로) */
-export function recordRhythm(score: number): { newBest: boolean; champion: boolean } {
+export function recordRhythm(diff: DiffIndex, score: number): RecordResult {
   const p = useGame.getState().profile;
-  return useRhythm.getState().record(score, { name: p.name, ap: lookKey(p.look), color: p.color });
+  return useRhythm.getState().record(diff, score, { name: p.name, ap: lookKey(p.look), color: p.color });
 }

@@ -19,7 +19,7 @@ export class RhythmMusic {
   /** 곡 시작(첫 박) 시각(ctx 시계) */
   t0 = 0;
 
-  constructor(private readonly ctx: AudioContext, musicVol: number, sfxVol: number) {
+  constructor(private readonly ctx: AudioContext, musicVol: number, sfxVol: number, bpm: number) {
     this.comp = ctx.createDynamicsCompressor();
     this.comp.threshold.value = -14;
     this.comp.ratio.value = 4;
@@ -33,7 +33,7 @@ export class RhythmMusic {
     this.noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     const d = this.noise.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    this.events = songEvents();
+    this.events = songEvents(bpm);
   }
 
   /** 준비 시간(SONG.leadIn) 뒤에 첫 박 */

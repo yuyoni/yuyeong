@@ -4,28 +4,18 @@
  * 휠·핀치로 확대, 드래그로 이동. 오른쪽 목록에서 고르면 "길 안내"(화면에 핀·화살표) 또는 "그쪽 보기"(카메라를 돌린다).
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Navigation, Eye, X } from 'lucide-react';
-import { input } from '@/src/input/state';
+import { Navigation, Eye, Rocket, X } from 'lucide-react';
+import { flyTo } from '../SpaceClickTargets';
 import { useGame } from '@/src/store/game';
 import { useStarbook } from '@/src/store/starbook';
 import { net } from '@/src/net/NetClient';
 import { IconButton } from '@/src/ui/components/controls';
 import { spaceFlight, useRealm } from '../flightState';
-import { dirToView, unitsToKm, type Vec3 } from '../spaceMath';
+import { unitsToKm, type Ground } from '../spaceMath';
+import { faceTarget } from '../faceTarget';
 import { headingOnMap, mapExtent, spaceTargets, surfaceDist, topDown, useSpaceNav, viewBasis, type SpaceTarget } from './spaceTargets';
 
 const fmt = (n: number) => Math.round(n).toLocaleString('ko-KR');
-
-/** 카메라를 목표 쪽으로(걷는 중이면 지역 좌표계 기준) */
-export function faceTarget(p: Vec3): void {
-  const c = spaceFlight.ctrl;
-  const d = { x: c.pos.x - p.x, y: c.pos.y - p.y, z: c.pos.z - p.z };
-  const l = Math.hypot(d.x, d.y, d.z) || 1;
-  // 카메라 오프셋 방향 = 목표 반대쪽(그래야 시선이 목표를 향한다)
-  const view = dirToView({ x: d.x / l, y: d.y / l, z: d.z / l }, c.walking ? c.frame : null, { yaw: 0, pitch: 0 });
-  input.yaw = view.yaw;
-  input.pitch = c.walking ? Math.max(0.05, view.pitch) : view.pitch;
-}
 
 export function SpaceMap() {
   const open = useGame((s) => s.panels.map);
@@ -247,6 +237,18 @@ function MapPanel() {
                 >
                   <Navigation size={16} /> {nav === selT.id ? '안내 끄기' : '길 안내'}
                 </button>
+                {selT.kind === 'planet' && selT.id !== 'earth' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      close();
+                      flyTo(selT.id as Ground);
+                    }}
+                    className="flex h-9 items-center gap-1.5 rounded-xl bg-sun px-3 text-body font-bold text-abyss hover:brightness-110"
+                  >
+                    <Rocket size={16} /> 돌진
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {
